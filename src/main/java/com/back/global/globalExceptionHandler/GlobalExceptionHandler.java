@@ -1,5 +1,6 @@
 package com.back.global.globalExceptionHandler;
 
+import com.back.global.exception.ServiceException;
 import com.back.global.rsData.RsData;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -58,5 +59,14 @@ public class GlobalExceptionHandler {
                 ),
                 BAD_REQUEST
         );
+    }
+
+    @ExceptionHandler(ServiceException.class)
+    public ResponseEntity<RsData<Void>> handle(ServiceException ex) {
+        RsData<Void> rsData = ex.getRsData();
+
+        return ResponseEntity
+                .status(rsData.statusCode())
+                .body(rsData);
     }
 }
