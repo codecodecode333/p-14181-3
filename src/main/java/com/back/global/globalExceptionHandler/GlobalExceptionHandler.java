@@ -2,6 +2,7 @@ package com.back.global.globalExceptionHandler;
 
 import com.back.global.exception.ServiceException;
 import com.back.global.rsData.RsData;
+import jakarta.validation.ConstraintViolationException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -38,6 +39,29 @@ public class GlobalExceptionHandler {
                 .filter(error -> error instanceof FieldError)
                 .map(error -> (FieldError) error)
                 .map(error -> error.getField() + "-" + error.getCode() + "-" + error.getDefaultMessage())
+                .sorted()
+                .collect(Collectors.joining("\n"));
+
+        return new ResponseEntity<>(
+                new RsData<>(
+                        "400-1",
+                        msg
+                ),
+                BAD_REQUEST
+        );
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<RsData<Void>> handle(ConstraintViolationException ex) {
+        String msg = ex.getConstraintViolations()
+                .stream()
+                .map(violation -> {
+                    String path = violation.getPropertyPath().toString(); // 예: write.apiKey
+                    String field = path.substring(path.lastIndexOf('.') + 1);
+                    String code = violation.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName();
+
+                    return field + "-" + code + "-" + violation.getMessage();
+                })
                 .sorted()
                 .collect(Collectors.joining("\n"));
 
