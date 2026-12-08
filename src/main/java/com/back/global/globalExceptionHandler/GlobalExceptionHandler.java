@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
@@ -80,6 +81,19 @@ public class GlobalExceptionHandler {
                 new RsData<>(
                         "400-1",
                         "요청 본문이 올바르지 않습니다."
+                ),
+                BAD_REQUEST
+        );
+    }
+
+    // @RequestHeader로 받기로 한 헤더가 요청에 아예 없으면,
+    // 컨트롤러 메서드가 실행되기 전에 스프링이 이 예외를 던진다.
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<RsData<Void>> handle(MissingRequestHeaderException ex) {
+        return new ResponseEntity<>(
+                new RsData<>(
+                        "400-1",
+                        "%s 헤더가 없습니다.".formatted(ex.getHeaderName())
                 ),
                 BAD_REQUEST
         );

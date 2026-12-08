@@ -81,8 +81,15 @@ public class ApiV1PostController {
     @Operation(summary = "작성")
     public RsData<PostDto> write(
             @RequestBody @Valid PostWriteReqBody reqBody,
-            @NotBlank String apiKey
+            @RequestHeader("Authorization") String authorization // 예: "Bearer 8f3a2c1e-..."
     ) {
+        // 헤더 모양 확인: "Bearer "(띄어쓰기 포함 7글자)로 시작해야 한다.
+        if (!authorization.startsWith("Bearer "))
+            throw new ServiceException("400-2", "Authorization 헤더가 Bearer 형식이 아닙니다.");
+
+        // 앞의 "Bearer "를 잘라내면 apiKey만 남는다.
+        String apiKey = authorization.substring("Bearer ".length());
+
         Member actor = memberService.findByApiKey(apiKey)
                 .orElseThrow(() -> new ServiceException("401-1", "존재하지 않는 apiKey 입니다."));
 

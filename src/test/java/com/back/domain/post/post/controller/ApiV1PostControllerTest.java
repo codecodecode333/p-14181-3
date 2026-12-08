@@ -43,7 +43,8 @@ public class ApiV1PostControllerTest {
 
         ResultActions resultActions = mvc
                 .perform(
-                        post("/api/v1/posts?apiKey=" + actorApiKey)
+                        post("/api/v1/posts")
+                                .header("Authorization", "Bearer " + actorApiKey)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                         {
@@ -156,7 +157,8 @@ public class ApiV1PostControllerTest {
     void t10() throws Exception {
         ResultActions resultActions = mvc
                 .perform(
-                        post("/api/v1/posts?apiKey=wrong-api-key")
+                        post("/api/v1/posts")
+                                .header("Authorization", "Bearer wrong-api-key")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                         {
@@ -176,7 +178,7 @@ public class ApiV1PostControllerTest {
     }
 
     @Test
-    @DisplayName("글 작성, without apiKey")
+    @DisplayName("글 작성, without Authorization header")
     void t11() throws Exception {
         ResultActions resultActions = mvc
                 .perform(
@@ -196,7 +198,35 @@ public class ApiV1PostControllerTest {
                 .andExpect(handler().methodName("write"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.resultCode").value("400-1"))
-                .andExpect(jsonPath("$.msg").value("apiKey-NotBlank-must not be blank"));
+                .andExpect(jsonPath("$.msg").value("Authorization 헤더가 없습니다."));
+    }
+
+    @Test
+    @DisplayName("글 작성, with Authorization header without Bearer")
+    void t12() throws Exception {
+        String actorApiKey = memberService.findByUsername("user2").get().getApiKey();
+
+        ResultActions resultActions = mvc
+                .perform(
+                        post("/api/v1/posts")
+                                // "Bearer " 없이 apiKey만 보냄: 진짜 키여도 모양이 틀리면 거절
+                                .header("Authorization", actorApiKey)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {
+                                            "title": "제목",
+                                            "content": "내용"
+                                        }
+                                        """)
+                )
+                .andDo(print());
+
+        resultActions
+                .andExpect(handler().handlerType(ApiV1PostController.class))
+                .andExpect(handler().methodName("write"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.resultCode").value("400-2"))
+                .andExpect(jsonPath("$.msg").value("Authorization 헤더가 Bearer 형식이 아닙니다."));
     }
 
 
