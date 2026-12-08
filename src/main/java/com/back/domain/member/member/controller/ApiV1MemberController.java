@@ -3,6 +3,7 @@ package com.back.domain.member.member.controller;
 import com.back.domain.member.member.dto.MemberDto;
 import com.back.domain.member.member.entity.Member;
 import com.back.domain.member.member.service.MemberService;
+import com.back.global.exception.ServiceException;
 import com.back.global.rsData.RsData;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -53,6 +54,50 @@ public class ApiV1MemberController {
                 "201-1",
                 "%s님 환영합니다. 회원가입이 완료되었습니다.".formatted(member.getName()),
                 new MemberDto(member)
+        );
+    }
+
+
+    // 로그인은 형식(길이) 검사 없이 빈 값만 막는다.
+    // 길이 규칙은 가입할 때 지키게 하는 것이고, 규칙이 바뀌어도 기존 회원은 로그인할 수 있어야 하므로.
+    public record MemberLoginReqBody(
+            @NotBlank
+            String username,
+            @NotBlank
+            String password
+    ) {
+    }
+
+    // apiKey는 MemberDto에 넣지 않고 따로 담는다.
+    // MemberDto는 다른 응답에서도 쓰이지만, apiKey는 본인 확인을 마친 로그인 응답에서만 내보내야 하므로.
+    public record MemberLoginResBody(
+            MemberDto item,
+            String apiKey
+    ) {
+    }
+
+    @PostMapping("/login")
+    @Transactional(readOnly = true)
+    @Operation(summary = "로그인")
+    public RsData<MemberLoginResBody> login(
+            @RequestBody @Valid MemberLoginReqBody reqBody
+    ) {
+        // 없는 아이디와 틀린 비밀번호를 같은 응답으로 처리한다.
+        // 구분해서 알려주면 "이 아이디는 가입돼 있다"는 정보가 새어 나가기 때문.
+        // 1) 아이디로 회원 찾기 (없으면 빈 Optional)
+        // 2) 비밀번호가 맞을 때만 남기기
+        // 3) 남은 게 없으면 401
+        Member member = memberService.findByUsername(reqBody.username())
+                .filter(m -> m.getPassword().equals(reqBody.password()))
+                .orElseThrow(() -> new ServiceException("401-1", "아이디 또는 비밀번호가 일치하지 않습니다."));
+
+        return new RsData<>(
+                "200-1",
+                "%s님 환영합니다.".formatted(member.getName()),
+                new MemberLoginResBody(
+                        new MemberDto(member),
+                        member.getApiKey()
+                )
         );
     }
 }
