@@ -27,18 +27,20 @@ public class Rq {
         // 1) 헤더 꺼내기: 없으면 null
         String authorization = req.getHeader("Authorization");
 
+        // 인증 실패는 모두 401(= 누구인지 증명이 없거나 틀림). 끝번호로 이유를 구분한다.
+        //   401-1 인증 정보 없음 / 401-2 Bearer 형식 아님 / 401-3 틀린 apiKey
         if (authorization == null || authorization.isBlank())
-            throw new ServiceException("400-1", "Authorization 헤더가 없습니다.");
+            throw new ServiceException("401-1", "로그인 후 이용해주세요.");
 
         // 2) 모양 확인: "Bearer "(띄어쓰기 포함 7글자)로 시작해야 한다.
         if (!authorization.startsWith("Bearer "))
-            throw new ServiceException("400-2", "Authorization 헤더가 Bearer 형식이 아닙니다.");
+            throw new ServiceException("401-2", "Authorization 헤더가 Bearer 형식이 아닙니다.");
 
         // 3) apiKey 잘라내기
         String apiKey = authorization.substring("Bearer ".length());
 
         // 4) 회원 찾기
         return memberService.findByApiKey(apiKey)
-                .orElseThrow(() -> new ServiceException("401-1", "존재하지 않는 apiKey 입니다."));
+                .orElseThrow(() -> new ServiceException("401-3", "API 키가 유효하지 않습니다."));
     }
 }
