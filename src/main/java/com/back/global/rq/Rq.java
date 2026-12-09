@@ -9,6 +9,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
+
 // Rq(Request): "지금 들어온 요청"에 관한 일을 대신 처리해 주는 도우미.
 // 여러 컨트롤러에 반복되던 코드를 모아 두는 곳이다. (서비스는 Rq를 쓰지 않는다: HTTP 사정은 몰라야 하므로)
 //
@@ -26,21 +28,38 @@ public class Rq {
 
     // "이 요청을 보낸 회원은 누구인가?" = 인증
     // (인가 = "이 글을 수정해도 되나?"는 대상마다 다르므로 각 엔티티가 판단한다. 예: post.checkActorCanModify)
+    // apiKey를 찾는 순서: Authorization 헤더(Postman, 앱) -> apiKey 쿠키(브라우저)
+    // 인증 실패는 모두 401(= 누구인지 증명이 없거나 틀림). 끝번호로 이유를 구분한다.
+    //   401-1 인증 정보 없음 / 401-2 Bearer 형식 아님 / 401-3 틀린 apiKey
     public Member getActor() {
-        // 1) 헤더 꺼내기: 없으면 null
-        String authorization = req.getHeader("Authorization");
+        String apiKey;
 
-        // 인증 실패는 모두 401(= 누구인지 증명이 없거나 틀림). 끝번호로 이유를 구분한다.
-        //   401-1 인증 정보 없음 / 401-2 Bearer 형식 아님 / 401-3 틀린 apiKey
-        if (authorization == null || authorization.isBlank())
+        // 1) Authorization 헤더 먼저: 보내는 쪽이 "일부러" 넣은 것이므로 우선한다.
+        String authorization = req.getHeader("Authorization"); // 없으면 null
+
+        if (authorization != null && !authorization.isBlank()) {
+            // 헤더가 있는데 모양이 틀리면 쿠키로 넘어가지 않고 바로 실패시킨다.
+            // (조용히 쿠키로 넘어가면 잘못 보낸 걸 알아챌 수 없다)
+            if (!authorization.startsWith("Bearer "))
+                throw new ServiceException("401-2", "Authorization 헤더가 Bearer 형식이 아닙니다.");
+
+            apiKey = authorization.substring("Bearer ".length());
+        } else {
+            // 2) 헤더가 없으면 apiKey 쿠키: 브라우저가 "자동으로" 붙인 것
+            //    주의: 쿠키가 하나도 없으면 getCookies()는 빈 배열이 아니라 null을 돌려준다.
+            apiKey = req.getCookies() == null ?
+                    "" :
+                    Arrays.stream(req.getCookies())
+                            .filter(cookie -> "apiKey".equals(cookie.getName()))
+                            .map(Cookie::getValue)
+                            .filter(value -> value != null && !value.isBlank())
+                            .findFirst()
+                            .orElse("");
+        }
+
+        // 3) 헤더에도 쿠키에도 없으면 = 로그인 안 한 사람
+        if (apiKey.isBlank())
             throw new ServiceException("401-1", "로그인 후 이용해주세요.");
-
-        // 2) 모양 확인: "Bearer "(띄어쓰기 포함 7글자)로 시작해야 한다.
-        if (!authorization.startsWith("Bearer "))
-            throw new ServiceException("401-2", "Authorization 헤더가 Bearer 형식이 아닙니다.");
-
-        // 3) apiKey 잘라내기
-        String apiKey = authorization.substring("Bearer ".length());
 
         // 4) 회원 찾기
         return memberService.findByApiKey(apiKey)
