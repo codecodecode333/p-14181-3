@@ -6,16 +6,20 @@ import com.back.global.exception.ServiceException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.web.context.annotation.RequestScope;
 
 // Rq(Request): "지금 들어온 요청"에 관한 일을 대신 처리해 주는 도우미.
 // 여러 컨트롤러에 반복되던 코드를 모아 두는 곳이다. (서비스는 Rq를 쓰지 않는다: HTTP 사정은 몰라야 하므로)
+//
+// @RequestScope 없이 앱 전체에 1개(싱글톤)여도 안전한 이유:
+// - Rq는 요청마다 달라지는 값을 자기 필드에 저장하지 않는다. (필요할 때마다 req에게 묻는다)
+// - req는 진짜 요청서가 아니라 "지금 이 스레드가 처리 중인 요청서"를 찾아 주는 대역(프록시)이다.
+// 주의: 여기에 private Member actor; 같은 필드를 두고 값을 저장하면, 모든 요청이 같은 칸을 같이 써서
+//       A의 요청이 B로 인증되는 사고가 난다. 그런 값이 필요해지면 다시 @RequestScope를 붙여야 한다.
 @Component
-@RequestScope // 요청마다 1개씩 만들어지고, 요청이 끝나면 사라진다.
 @RequiredArgsConstructor
 public class Rq {
     private final MemberService memberService;
-    private final HttpServletRequest req; // 이번 요청의 요청서 (주소, 헤더, 바디)
+    private final HttpServletRequest req; // 대역: 부를 때마다 "지금 요청"의 요청서(주소, 헤더, 바디)로 연결된다
 
     // "이 요청을 보낸 회원은 누구인가?" = 인증
     // (인가 = "이 글을 수정해도 되나?"는 대상마다 다르므로 각 컨트롤러에 남긴다)

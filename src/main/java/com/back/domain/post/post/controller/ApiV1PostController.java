@@ -26,7 +26,7 @@ import java.util.List;
 @Tag(name = "ApiV1PostController", description = "API 글 컨트롤러")
 public class ApiV1PostController {
     private final PostService postService;
-    private final Rq rq; // 실제로는 대역(프록시): 부를 때마다 "지금 요청"의 진짜 Rq로 연결해 준다
+    private final Rq rq; // 앱 전체에 1개(싱글톤). 요청별 정보는 Rq 안의 req(대역)가 찾아 준다
 
     @GetMapping
     @Transactional(readOnly = true)
