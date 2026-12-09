@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -234,10 +235,13 @@ public class ApiV1PostControllerTest {
     @DisplayName("글 수정")
     void t2() throws Exception {
         int id = 1;
+        // 1번 글을 쓴 사람(작성자 본인)의 apiKey로 요청
+        Member author = postService.findById(id).get().getAuthor();
 
         ResultActions resultActions = mvc
                 .perform(
                         put("/api/v1/posts/" + id)
+                                .header("Authorization", "Bearer " + author.getApiKey())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                         {
@@ -254,16 +258,57 @@ public class ApiV1PostControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resultCode").value("200-1"))
                 .andExpect(jsonPath("$.msg").value("%d번 글이 수정되었습니다.".formatted(id)));
+
+        // 응답뿐 아니라 실제로 바뀌었는지 확인
+        Post post = postService.findById(id).get();
+        assertThat(post.getTitle()).isEqualTo("제목 new");
+    }
+
+    @Test
+    @DisplayName("글 수정, by not author")
+    void t13() throws Exception {
+        int id = 1;
+        Post post = postService.findById(id).get();
+        String oldTitle = post.getTitle();
+        // 1번 글의 작성자는 user1 -> user2는 남
+        Member other = memberService.findByUsername("user2").get();
+
+        ResultActions resultActions = mvc
+                .perform(
+                        put("/api/v1/posts/" + id)
+                                .header("Authorization", "Bearer " + other.getApiKey())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {
+                                            "title": "제목 new",
+                                            "content": "내용 new"
+                                        }
+                                        """)
+                )
+                .andDo(print());
+
+        resultActions
+                .andExpect(handler().handlerType(ApiV1PostController.class))
+                .andExpect(handler().methodName("modify"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.resultCode").value("403-1"))
+                .andExpect(jsonPath("$.msg").value("글 수정 권한이 없습니다."));
+
+        // 거절됐으니 제목도 그대로여야 한다
+        assertThat(postService.findById(id).get().getTitle()).isEqualTo(oldTitle);
     }
 
     @Test
     @DisplayName("글 삭제")
     void t3() throws Exception {
         int id = 1;
+        // 1번 글을 쓴 사람(작성자 본인)의 apiKey로 요청
+        Member author = postService.findById(id).get().getAuthor();
 
         ResultActions resultActions = mvc
                 .perform(
                         delete("/api/v1/posts/" + id)
+                                .header("Authorization", "Bearer " + author.getApiKey())
                 )
                 .andDo(print());
 
@@ -273,6 +318,34 @@ public class ApiV1PostControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resultCode").value("200-1"))
                 .andExpect(jsonPath("$.msg").value("%d번 글이 삭제되었습니다.".formatted(id)));
+
+        // 실제로 지워졌는지 확인
+        assertThat(postService.findById(id)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("글 삭제, by not author")
+    void t14() throws Exception {
+        int id = 1;
+        // 1번 글의 작성자는 user1 -> user2는 남
+        Member other = memberService.findByUsername("user2").get();
+
+        ResultActions resultActions = mvc
+                .perform(
+                        delete("/api/v1/posts/" + id)
+                                .header("Authorization", "Bearer " + other.getApiKey())
+                )
+                .andDo(print());
+
+        resultActions
+                .andExpect(handler().handlerType(ApiV1PostController.class))
+                .andExpect(handler().methodName("delete"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.resultCode").value("403-1"))
+                .andExpect(jsonPath("$.msg").value("글 삭제 권한이 없습니다."));
+
+        // 거절됐으니 글도 그대로 있어야 한다
+        assertThat(postService.findById(id)).isPresent();
     }
 
 

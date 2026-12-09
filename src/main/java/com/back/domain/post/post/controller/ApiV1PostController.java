@@ -54,8 +54,25 @@ public class ApiV1PostController {
     @DeleteMapping("/{id}")
     @Transactional
     @Operation(summary = "삭제")
-    public RsData<Void> delete(@PathVariable int id) {
+    public RsData<Void> delete(
+            @PathVariable int id,
+            @RequestHeader("Authorization") String authorization
+    ) {
+        // 1) 인증: 누구냐? (글 작성과 같은 코드를 복사 - 012에서 Rq로 모을 예정)
+        if (!authorization.startsWith("Bearer "))
+            throw new ServiceException("400-2", "Authorization 헤더가 Bearer 형식이 아닙니다.");
+
+        String apiKey = authorization.substring("Bearer ".length());
+
+        Member actor = memberService.findByApiKey(apiKey)
+                .orElseThrow(() -> new ServiceException("401-1", "존재하지 않는 apiKey 입니다."));
+
+        // 2) 대상 찾기
         Post post = postService.findById(id).get();
+
+        // 3) 인가: 본인 글이냐? apiKey가 아니라 "사람(id)"끼리 비교한다.
+        if (actor.getId() != post.getAuthor().getId())
+            throw new ServiceException("403-1", "글 삭제 권한이 없습니다.");
 
         postService.delete(post);
 
@@ -118,9 +135,25 @@ public class ApiV1PostController {
     @Operation(summary = "수정")
     public RsData<Void> modify(
             @PathVariable int id,
-            @RequestBody @Valid PostModifyReqBody reqBody
+            @RequestBody @Valid PostModifyReqBody reqBody,
+            @RequestHeader("Authorization") String authorization
     ) {
+        // 1) 인증: 누구냐? (글 작성과 같은 코드를 복사 - 012에서 Rq로 모을 예정)
+        if (!authorization.startsWith("Bearer "))
+            throw new ServiceException("400-2", "Authorization 헤더가 Bearer 형식이 아닙니다.");
+
+        String apiKey = authorization.substring("Bearer ".length());
+
+        Member actor = memberService.findByApiKey(apiKey)
+                .orElseThrow(() -> new ServiceException("401-1", "존재하지 않는 apiKey 입니다."));
+
+        // 2) 대상 찾기
         Post post = postService.findById(id).get();
+
+        // 3) 인가: 본인 글이냐? apiKey가 아니라 "사람(id)"끼리 비교한다.
+        //    post.getAuthor()는 LAZY 대역(프록시)일 수 있지만, getId()는 대역도 정확히 알려준다.
+        if (actor.getId() != post.getAuthor().getId())
+            throw new ServiceException("403-1", "글 수정 권한이 없습니다.");
 
         postService.modify(post, reqBody.title, reqBody.content);
 
