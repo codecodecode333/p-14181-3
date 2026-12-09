@@ -1,11 +1,12 @@
 package com.back.domain.post.postComment.controller;
 
 import com.back.domain.member.member.entity.Member;
-import com.back.domain.member.member.service.MemberService;
 import com.back.domain.post.post.entity.Post;
 import com.back.domain.post.post.service.PostService;
 import com.back.domain.post.postComment.dto.PostCommentDto;
 import com.back.domain.post.postComment.entity.PostComment;
+import com.back.global.exception.ServiceException;
+import com.back.global.rq.Rq;
 import com.back.global.rsData.RsData;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,7 +25,7 @@ import java.util.List;
 @Tag(name = "ApiV1PostCommentController", description = "API 댓글 컨트롤러")
 public class ApiV1PostCommentController {
     private final PostService postService;
-    private final MemberService memberService;
+    private final Rq rq;
 
     @GetMapping
     @Transactional(readOnly = true)
@@ -60,8 +61,16 @@ public class ApiV1PostCommentController {
             @PathVariable int postId,
             @PathVariable int id
     ) {
+        // 1) 인증: 누구냐?
+        Member actor = rq.getActor();
+
+        // 2) 대상 찾기
         Post post = postService.findById(postId).get();
         PostComment postComment = post.findCommentById(id).get();
+
+        // 3) 인가: 본인 댓글이냐? (회원 id끼리 비교)
+        if (actor.getId() != postComment.getAuthor().getId())
+            throw new ServiceException("403-1", "댓글 삭제 권한이 없습니다.");
 
         postService.deleteComment(post, postComment);
 
@@ -87,8 +96,16 @@ public class ApiV1PostCommentController {
             @PathVariable int id,
             @RequestBody @Valid PostCommentModifyReqBody reqBody
     ) {
+        // 1) 인증: 누구냐?
+        Member actor = rq.getActor();
+
+        // 2) 대상 찾기
         Post post = postService.findById(postId).get();
         PostComment postComment = post.findCommentById(id).get();
+
+        // 3) 인가: 본인 댓글이냐? (회원 id끼리 비교)
+        if (actor.getId() != postComment.getAuthor().getId())
+            throw new ServiceException("403-1", "댓글 수정 권한이 없습니다.");
 
         postService.modifyComment(postComment, reqBody.content);
 
@@ -113,7 +130,8 @@ public class ApiV1PostCommentController {
             @PathVariable int postId,
             @Valid @RequestBody PostCommentWriteReqBody reqBody
     ) {
-        Member actor = memberService.findByUsername("user1").get(); // 임시: 댓글 인증은 과제 범위 밖(29강)
+        // 인증: 누구냐? (작성은 인가 없음: 쓴 사람이 곧 주인)
+        Member actor = rq.getActor();
         Post post = postService.findById(postId).get();
 
         PostComment postComment = postService.writeComment(actor, post, reqBody.content);
