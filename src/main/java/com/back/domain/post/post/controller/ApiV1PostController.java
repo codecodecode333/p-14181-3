@@ -4,7 +4,6 @@ import com.back.domain.member.member.entity.Member;
 import com.back.domain.post.post.dto.PostDto;
 import com.back.domain.post.post.entity.Post;
 import com.back.domain.post.post.service.PostService;
-import com.back.global.exception.ServiceException;
 import com.back.global.rq.Rq;
 import com.back.global.rsData.RsData;
 import io.swagger.v3.oas.annotations.Operation;
@@ -63,9 +62,8 @@ public class ApiV1PostController {
         // 2) 대상 찾기
         Post post = postService.findById(id).get();
 
-        // 3) 인가: 본인 글이냐? apiKey가 아니라 "사람(id)"끼리 비교한다.
-        if (actor.getId() != post.getAuthor().getId())
-            throw new ServiceException("403-1", "글 삭제 권한이 없습니다.");
+        // 3) 인가: 본인 글이냐? (판단은 글이 한다)
+        post.checkActorCanDelete(actor);
 
         postService.delete(post);
 
@@ -128,10 +126,8 @@ public class ApiV1PostController {
         // 2) 대상 찾기
         Post post = postService.findById(id).get();
 
-        // 3) 인가: 본인 글이냐? apiKey가 아니라 "사람(id)"끼리 비교한다.
-        //    post.getAuthor()는 LAZY 대역(프록시)일 수 있지만, getId()는 대역도 정확히 알려준다.
-        if (actor.getId() != post.getAuthor().getId())
-            throw new ServiceException("403-1", "글 수정 권한이 없습니다.");
+        // 3) 인가: 본인 글이냐? (판단은 글이 한다)
+        post.checkActorCanModify(actor);
 
         postService.modify(post, reqBody.title, reqBody.content);
 

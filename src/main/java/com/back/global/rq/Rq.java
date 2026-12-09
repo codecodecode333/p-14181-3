@@ -22,7 +22,7 @@ public class Rq {
     private final HttpServletRequest req; // 대역: 부를 때마다 "지금 요청"의 요청서(주소, 헤더, 바디)로 연결된다
 
     // "이 요청을 보낸 회원은 누구인가?" = 인증
-    // (인가 = "이 글을 수정해도 되나?"는 대상마다 다르므로 각 컨트롤러에 남긴다)
+    // (인가 = "이 글을 수정해도 되나?"는 대상마다 다르므로 각 엔티티가 판단한다. 예: post.checkActorCanModify)
     public Member getActor() {
         // 1) 헤더 꺼내기: 없으면 null
         String authorization = req.getHeader("Authorization");
