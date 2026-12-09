@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
+import java.util.Optional;
 
 // Rq(Request): "지금 들어온 요청"에 관한 일을 대신 처리해 주는 도우미.
 // 여러 컨트롤러에 반복되던 코드를 모아 두는 곳이다. (서비스는 Rq를 쓰지 않는다: HTTP 사정은 몰라야 하므로)
@@ -31,13 +32,14 @@ public class Rq {
     // apiKey를 찾는 순서: Authorization 헤더(Postman, 앱) -> apiKey 쿠키(브라우저)
     // 인증 실패는 모두 401(= 누구인지 증명이 없거나 틀림). 끝번호로 이유를 구분한다.
     //   401-1 인증 정보 없음 / 401-2 Bearer 형식 아님 / 401-3 틀린 apiKey
+    // getActor는 "인증 순서"만 이야기한다. 헤더·쿠키를 안전하게 꺼내는 방법은 아래 도우미 메서드가 맡는다.
     public Member getActor() {
         String apiKey;
 
         // 1) Authorization 헤더 먼저: 보내는 쪽이 "일부러" 넣은 것이므로 우선한다.
-        String authorization = req.getHeader("Authorization"); // 없으면 null
+        String authorization = getHeader("Authorization", ""); // 없으면 "" (null이 오지 않는다)
 
-        if (authorization != null && !authorization.isBlank()) {
+        if (!authorization.isBlank()) {
             // 헤더가 있는데 모양이 틀리면 쿠키로 넘어가지 않고 바로 실패시킨다.
             // (조용히 쿠키로 넘어가면 잘못 보낸 걸 알아챌 수 없다)
             if (!authorization.startsWith("Bearer "))
@@ -46,15 +48,7 @@ public class Rq {
             apiKey = authorization.substring("Bearer ".length());
         } else {
             // 2) 헤더가 없으면 apiKey 쿠키: 브라우저가 "자동으로" 붙인 것
-            //    주의: 쿠키가 하나도 없으면 getCookies()는 빈 배열이 아니라 null을 돌려준다.
-            apiKey = req.getCookies() == null ?
-                    "" :
-                    Arrays.stream(req.getCookies())
-                            .filter(cookie -> "apiKey".equals(cookie.getName()))
-                            .map(Cookie::getValue)
-                            .filter(value -> value != null && !value.isBlank())
-                            .findFirst()
-                            .orElse("");
+            apiKey = getCookieValue("apiKey", "");
         }
 
         // 3) 헤더에도 쿠키에도 없으면 = 로그인 안 한 사람
@@ -64,6 +58,26 @@ public class Rq {
         // 4) 회원 찾기
         return memberService.findByApiKey(apiKey)
                 .orElseThrow(() -> new ServiceException("401-3", "API 키가 유효하지 않습니다."));
+    }
+
+    // 헤더 값 꺼내기. 없거나 빈 값이면 defaultValue.
+    // Optional = "있을 수도, 없을 수도 있는 값"을 담는 상자 (009 로그인의 findByUsername().filter().orElseThrow()와 같은 모양)
+    private String getHeader(String name, String defaultValue) {
+        return Optional
+                .ofNullable(req.getHeader(name))          // null이면 빈 상자
+                .filter(headerValue -> !headerValue.isBlank()) // 빈 값이면 버리기
+                .orElse(defaultValue);                    // 상자가 비었으면 기본값
+    }
+
+    // 쿠키 값 꺼내기. 그 이름의 쿠키가 없거나 빈 값이면 defaultValue.
+    // 쿠키가 하나도 없으면 getCookies()는 빈 배열이 아니라 null -> 빈 배열로 바꿔서 null 걱정을 없앤다.
+    private String getCookieValue(String name, String defaultValue) {
+        return Arrays.stream(Optional.ofNullable(req.getCookies()).orElse(new Cookie[0]))
+                .filter(cookie -> name.equals(cookie.getName()))
+                .map(Cookie::getValue)
+                .filter(value -> value != null && !value.isBlank())
+                .findFirst()
+                .orElse(defaultValue);
     }
 
     // 응답에 쿠키를 실어 보낸다. -> 응답 헤더에 "Set-Cookie: 이름=값; Path=/; HttpOnly"가 붙는다.
