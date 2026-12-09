@@ -34,11 +34,11 @@ public class PostComment extends BaseEntity {
     // 인가: "이 사람이 이 댓글을 수정/삭제해도 되나?"는 댓글이 직접 판단한다. (Post와 같은 방식)
     public void checkActorCanModify(Member actor) {
         if (author.getId() != actor.getId())
-            throw new ServiceException("403-1", "댓글 수정 권한이 없습니다.");
+            throw new ServiceException("403-1", "%d번 댓글 수정 권한이 없습니다.".formatted(getId()));
     }
 
     public void checkActorCanDelete(Member actor) {
         if (author.getId() != actor.getId())
-            throw new ServiceException("403-1", "댓글 삭제 권한이 없습니다.");
+            throw new ServiceException("403-2", "%d번 댓글 삭제 권한이 없습니다.".formatted(getId()));
     }
 }
