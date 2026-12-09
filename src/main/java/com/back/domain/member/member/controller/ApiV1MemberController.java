@@ -94,6 +94,10 @@ public class ApiV1MemberController {
                 .filter(m -> m.getPassword().equals(reqBody.password()))
                 .orElseThrow(() -> new ServiceException("401-1", "아이디 또는 비밀번호가 일치하지 않습니다."));
 
+        // 브라우저용: apiKey를 HttpOnly 쿠키로도 내려준다. (이후 요청마다 브라우저가 자동으로 붙임)
+        // 본문의 apiKey도 계속 준다: Postman이나 앱은 쿠키 대신 Authorization 헤더를 쓰기 때문.
+        rq.setCookie("apiKey", member.getApiKey());
+
         return new RsData<>(
                 "200-1",
                 "%s님 환영합니다.".formatted(member.getName()),

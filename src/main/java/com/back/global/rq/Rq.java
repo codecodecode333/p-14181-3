@@ -3,7 +3,9 @@ package com.back.global.rq;
 import com.back.domain.member.member.entity.Member;
 import com.back.domain.member.member.service.MemberService;
 import com.back.global.exception.ServiceException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +22,7 @@ import org.springframework.stereotype.Component;
 public class Rq {
     private final MemberService memberService;
     private final HttpServletRequest req; // 대역: 부를 때마다 "지금 요청"의 요청서(주소, 헤더, 바디)로 연결된다
+    private final HttpServletResponse resp; // 대역: 부를 때마다 "지금 요청"의 응답서로 연결된다 (req와 같은 원리)
 
     // "이 요청을 보낸 회원은 누구인가?" = 인증
     // (인가 = "이 글을 수정해도 되나?"는 대상마다 다르므로 각 엔티티가 판단한다. 예: post.checkActorCanModify)
@@ -42,5 +45,20 @@ public class Rq {
         // 4) 회원 찾기
         return memberService.findByApiKey(apiKey)
                 .orElseThrow(() -> new ServiceException("401-3", "API 키가 유효하지 않습니다."));
+    }
+
+    // 응답에 쿠키를 실어 보낸다. -> 응답 헤더에 "Set-Cookie: 이름=값; Path=/; HttpOnly"가 붙는다.
+    // 브라우저는 이 쿠키를 저장해 두었다가, 이후 같은 사이트로 보내는 모든 요청에 자동으로 붙인다.
+    public void setCookie(String name, String value) {
+        Cookie cookie = new Cookie(name, value);
+        // Path=/ : 모든 주소로 가는 요청에 붙는다.
+        //          안 정하면 쿠키를 만든 주소의 폴더(/api/v1/members) 아래로 가는 요청에만 붙어서
+        //          /api/v1/posts 요청에는 따라가지 않는다.
+        cookie.setPath("/");
+        // HttpOnly : 브라우저의 JS(document.cookie)로는 읽을 수 없다.
+        //            XSS로 남의 스크립트가 실행돼도 apiKey를 꺼내 갈 수 없다.
+        cookie.setHttpOnly(true);
+
+        resp.addCookie(cookie);
     }
 }

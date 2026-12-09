@@ -151,7 +151,11 @@ public class ApiV1MemberControllerTest {
                 .andExpect(jsonPath("$.data.item.modifyDate").value(Matchers.startsWith(member.getModifyDate().toString().substring(0, 20))))
                 .andExpect(jsonPath("$.data.item.name").value(member.getName()))
                 // 로그인의 목적: 본인의 apiKey를 받는 것
-                .andExpect(jsonPath("$.data.apiKey").value(member.getApiKey()));
+                .andExpect(jsonPath("$.data.apiKey").value(member.getApiKey()))
+                // 브라우저용: 같은 apiKey가 쿠키로도 내려온다 (모든 주소에, JS는 못 읽게)
+                .andExpect(cookie().value("apiKey", member.getApiKey()))
+                .andExpect(cookie().path("apiKey", "/"))
+                .andExpect(cookie().httpOnly("apiKey", true));
     }
 
     @Test
@@ -176,7 +180,9 @@ public class ApiV1MemberControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.resultCode").value("401-1"))
                 .andExpect(jsonPath("$.msg").value("아이디 또는 비밀번호가 일치하지 않습니다."))
-                .andExpect(jsonPath("$.data").doesNotExist());
+                .andExpect(jsonPath("$.data").doesNotExist())
+                // 로그인에 실패했으면 쿠키도 내려오면 안 된다
+                .andExpect(cookie().doesNotExist("apiKey"));
     }
 
     @Test
