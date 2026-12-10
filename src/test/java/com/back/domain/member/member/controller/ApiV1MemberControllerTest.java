@@ -351,6 +351,90 @@ public class ApiV1MemberControllerTest {
     }
 
     @Test
+    @DisplayName("내 정보, accessToken has priority over apiKey")
+    void t14() throws Exception {
+        Member tokenOwner = memberService.findByUsername("user1").get();
+        Member apiKeyOwner = memberService.findByUsername("user2").get();
+        String accessToken = memberService.genAccessToken(tokenOwner);
+
+        ResultActions resultActions = mvc
+                .perform(
+                        get("/api/v1/members/me")
+                                // "Bearer {apiKey} {accessToken}": apiKey는 user2, accessToken은 user1
+                                .header("Authorization", "Bearer %s %s".formatted(apiKeyOwner.getApiKey(), accessToken))
+                )
+                .andDo(print());
+
+        // 진짜 accessToken이 있으면 그것으로 인증된다 -> user1
+        resultActions
+                .andExpect(handler().methodName("me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(tokenOwner.getId()));
+    }
+
+    @Test
+    @DisplayName("내 정보, with invalid accessToken falls back to apiKey")
+    void t15() throws Exception {
+        Member actor = memberService.findByUsername("user1").get();
+
+        ResultActions resultActions = mvc
+                .perform(
+                        get("/api/v1/members/me")
+                                .header("Authorization", "Bearer %s %s".formatted(actor.getApiKey(), "wrong-access-token"))
+                )
+                .andDo(print());
+
+        // accessToken이 가짜(또는 만료)면 실패시키지 않고 apiKey로 확인한다
+        resultActions
+                .andExpect(handler().methodName("me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(actor.getId()));
+    }
+
+    @Test
+    @DisplayName("내 정보, with accessToken cookie only (apiKey is required)")
+    void t16() throws Exception {
+        Member actor = memberService.findByUsername("user1").get();
+        String accessToken = memberService.genAccessToken(actor);
+
+        ResultActions resultActions = mvc
+                .perform(
+                        get("/api/v1/members/me")
+                                .cookie(new Cookie("accessToken", accessToken))
+                )
+                .andDo(print());
+
+        // apiKey는 필수: 진짜 accessToken만 있어도 apiKey가 없으면 거절
+        resultActions
+                .andExpect(handler().methodName("me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.resultCode").value("401-1"));
+    }
+
+    @Test
+    @DisplayName("내 정보, with apiKey and accessToken cookies")
+    void t17() throws Exception {
+        Member actor = memberService.findByUsername("user1").get();
+        String accessToken = memberService.genAccessToken(actor);
+
+        ResultActions resultActions = mvc
+                .perform(
+                        get("/api/v1/members/me")
+                                // 로그인 후 브라우저가 자동으로 보내는 모양
+                                .cookie(
+                                        new Cookie("apiKey", actor.getApiKey()),
+                                        new Cookie("accessToken", accessToken)
+                                )
+                )
+                .andDo(print());
+
+        resultActions
+                .andExpect(handler().methodName("me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(actor.getId()));
+    }
+
+    @Test
     @DisplayName("내 정보, with sample member apiKey (= username)")
     void t12() throws Exception {
         ResultActions resultActions = mvc

@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Optional;
 
 // Rq(Request): "지금 들어온 요청"에 관한 일을 대신 처리해 주는 도우미.
@@ -29,12 +30,16 @@ public class Rq {
 
     // "이 요청을 보낸 회원은 누구인가?" = 인증
     // (인가 = "이 글을 수정해도 되나?"는 대상마다 다르므로 각 엔티티가 판단한다. 예: post.checkActorCanModify)
-    // apiKey를 찾는 순서: Authorization 헤더(Postman, 앱) -> apiKey 쿠키(브라우저)
+    // 인증 정보를 찾는 곳: Authorization 헤더(Postman, 앱) -> 쿠키(브라우저)
+    //   헤더 모양: "Bearer {apiKey}" 또는 "Bearer {apiKey} {accessToken}"
+    // 회원을 확인하는 순서: accessToken(서명만 확인) -> 없거나 가짜·만료면 apiKey(DB 조회)
+    //   apiKey는 필수, accessToken은 선택
     // 인증 실패는 모두 401(= 누구인지 증명이 없거나 틀림). 끝번호로 이유를 구분한다.
     //   401-1 인증 정보 없음 / 401-2 Bearer 형식 아님 / 401-3 틀린 apiKey
     // getActor는 "인증 순서"만 이야기한다. 헤더·쿠키를 안전하게 꺼내는 방법은 아래 도우미 메서드가 맡는다.
     public Member getActor() {
         String apiKey;
+        String accessToken;
 
         // 1) Authorization 헤더 먼저: 보내는 쪽이 "일부러" 넣은 것이므로 우선한다.
         String authorization = getHeader("Authorization", ""); // 없으면 "" (null이 오지 않는다)
@@ -45,19 +50,39 @@ public class Rq {
             if (!authorization.startsWith("Bearer "))
                 throw new ServiceException("401-2", "Authorization 헤더가 Bearer 형식이 아닙니다.");
 
-            apiKey = authorization.substring("Bearer ".length());
+            // 띄어쓰기로 최대 3조각: [0] Bearer, [1] apiKey, [2] accessToken(없을 수도 있음)
+            String[] authorizationBits = authorization.split(" ", 3);
+            apiKey = authorizationBits[1];
+            accessToken = authorizationBits.length == 3 ? authorizationBits[2] : "";
         } else {
-            // 2) 헤더가 없으면 apiKey 쿠키: 브라우저가 "자동으로" 붙인 것
+            // 2) 헤더가 없으면 쿠키: 브라우저가 "자동으로" 붙인 것
             apiKey = getCookieValue("apiKey", "");
+            accessToken = getCookieValue("accessToken", "");
         }
 
-        // 3) 헤더에도 쿠키에도 없으면 = 로그인 안 한 사람
+        // 3) apiKey는 필수: 없으면 로그인 안 한 사람
         if (apiKey.isBlank())
             throw new ServiceException("401-1", "로그인 후 이용해주세요.");
 
-        // 4) 회원 찾기
-        return memberService.findByApiKey(apiKey)
-                .orElseThrow(() -> new ServiceException("401-3", "API 키가 유효하지 않습니다."));
+        // 4) accessToken이 있고 진짜(서명 일치, 만료 전)면 그 안의 id로 회원을 찾는다.
+        Member member = null;
+
+        if (!accessToken.isBlank()) {
+            Map<String, Object> payload = memberService.payload(accessToken);
+
+            if (payload != null) {
+                int id = (int) payload.get("id");
+                // 임시: 아직은 id로 DB에서 회원을 다시 읽는다. (다음 강의에서 DB 없이 회원 객체를 만들 예정)
+                member = memberService.findById(id).orElse(null);
+            }
+        }
+
+        // 5) accessToken이 없거나 가짜·만료면 apiKey로 확인 (DB 조회)
+        if (member == null)
+            member = memberService.findByApiKey(apiKey)
+                    .orElseThrow(() -> new ServiceException("401-3", "API 키가 유효하지 않습니다."));
+
+        return member;
     }
 
     // 헤더 값 꺼내기. 없거나 빈 값이면 defaultValue.
