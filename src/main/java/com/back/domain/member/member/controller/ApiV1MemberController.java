@@ -13,6 +13,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -105,6 +106,22 @@ public class ApiV1MemberController {
                         new MemberDto(member),
                         member.getApiKey()
                 )
+        );
+    }
+
+
+    // 로그아웃 = 브라우저에 있는 apiKey 쿠키 지우기
+    // - HttpOnly 쿠키는 화면의 JS가 지울 수 없어서, 서버가 "지워라"는 응답을 보내 줘야 한다.
+    // - DELETE: "로그인 상태(쿠키)를 없앤다"는 뜻
+    // - 인증은 받지 않는다: 이미 키가 틀렸거나 만료된 사람도 쿠키는 지울 수 있어야 하므로
+    @DeleteMapping("/logout")
+    @Operation(summary = "로그아웃")
+    public RsData<Void> logout() {
+        rq.deleteCookie("apiKey");
+
+        return new RsData<>(
+                "200-1",
+                "로그아웃 되었습니다."
         );
     }
 

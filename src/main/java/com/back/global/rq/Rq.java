@@ -94,4 +94,16 @@ public class Rq {
 
         resp.addCookie(cookie);
     }
+
+    // 쿠키 지우기. HttpOnly 쿠키는 JS가 못 건드리므로 서버만 지울 수 있다.
+    // 브라우저에게 "같은 이름, 같은 Path, 수명(Max-Age) 0인 쿠키"를 보내면 브라우저가 그 쿠키를 지운다.
+    // -> 응답 헤더: Set-Cookie: 이름=; Max-Age=0; Path=/; HttpOnly
+    public void deleteCookie(String name) {
+        Cookie cookie = new Cookie(name, "");
+        cookie.setPath("/");      // 만들 때와 Path가 같아야 같은 쿠키로 인정된다
+        cookie.setHttpOnly(true);
+        cookie.setMaxAge(0);      // 수명 0초 = 바로 삭제
+
+        resp.addCookie(cookie);
+    }
 }
