@@ -1,5 +1,7 @@
 package com.back.domain.member.member.service;
 
+import com.back.domain.member.member.entity.Member;
+import com.back.standard.util.Ut;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.DisplayName;
@@ -11,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Date;
 import java.util.Map;
 
@@ -20,6 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 @Transactional
 public class AuthTokenServiceTest {
+    @Autowired
+    private MemberService memberService;
     @Autowired
     private AuthTokenService authTokenService;
 
@@ -61,5 +66,47 @@ public class AuthTokenServiceTest {
         assertThat(jwt).isNotBlank();
         // JWT 모양: 헤더.내용.서명 (점으로 구분된 3조각)
         assertThat(jwt.split("\\.")).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("Ut.jwt.toString 으로 JWT 생성, {name=\"Paul\", age=23}")
+    void t3() {
+        Map<String, Object> payload = Map.of("name", "Paul", "age", 23);
+
+        String jwt = Ut.jwt.toString(
+                secret,
+                expireSeconds,
+                payload
+        );
+
+        assertThat(jwt).isNotBlank();
+        // 내용 조각은 시크릿 키 없이도 읽을 수 있다 (암호화가 아니라 Base64 글자 바꾸기일 뿐)
+        assertThat(decodePayloadPart(jwt))
+                .contains("\"name\":\"Paul\"")
+                .contains("\"age\":23");
+    }
+
+    @Test
+    @DisplayName("authTokenService.genAccessToken(member): 내용에 회원 id, username이 들어 있다")
+    void t4() {
+        Member memberUser1 = memberService.findByUsername("user1").get();
+
+        String accessToken = authTokenService.genAccessToken(memberUser1);
+
+        assertThat(accessToken).isNotBlank();
+        System.out.println("accessToken = " + accessToken);
+
+        assertThat(decodePayloadPart(accessToken))
+                .contains("\"id\":%d".formatted(memberUser1.getId()))
+                .contains("\"username\":\"user1\"")
+                // 비밀 정보는 들어 있으면 안 된다
+                .doesNotContain("password")
+                .doesNotContain("apiKey");
+    }
+
+    // JWT의 가운데 조각(내용)을 사람이 읽을 수 있는 JSON 문자열로 바꾼다
+    private String decodePayloadPart(String jwt) {
+        String payloadPart = jwt.split("\\.")[1];
+        return new String(Base64.getUrlDecoder().decode(payloadPart), StandardCharsets.UTF_8);
     }
 }
