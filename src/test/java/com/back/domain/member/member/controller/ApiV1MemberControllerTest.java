@@ -155,7 +155,12 @@ public class ApiV1MemberControllerTest {
                 // 브라우저용: 같은 apiKey가 쿠키로도 내려온다 (모든 주소에, JS는 못 읽게)
                 .andExpect(cookie().value("apiKey", member.getApiKey()))
                 .andExpect(cookie().path("apiKey", "/"))
-                .andExpect(cookie().httpOnly("apiKey", true));
+                .andExpect(cookie().httpOnly("apiKey", true))
+                // accessToken(JWT)도 본문과 쿠키로 발급된다
+                .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
+                .andExpect(cookie().exists("accessToken"))
+                .andExpect(cookie().path("accessToken", "/"))
+                .andExpect(cookie().httpOnly("accessToken", true));
     }
 
     @Test
@@ -182,7 +187,8 @@ public class ApiV1MemberControllerTest {
                 .andExpect(jsonPath("$.msg").value("아이디 또는 비밀번호가 일치하지 않습니다."))
                 .andExpect(jsonPath("$.data").doesNotExist())
                 // 로그인에 실패했으면 쿠키도 내려오면 안 된다
-                .andExpect(cookie().doesNotExist("apiKey"));
+                .andExpect(cookie().doesNotExist("apiKey"))
+                .andExpect(cookie().doesNotExist("accessToken"));
     }
 
     @Test
@@ -336,7 +342,12 @@ public class ApiV1MemberControllerTest {
                 .andExpect(cookie().value("apiKey", ""))
                 .andExpect(cookie().maxAge("apiKey", 0))
                 .andExpect(cookie().path("apiKey", "/"))
-                .andExpect(cookie().httpOnly("apiKey", true));
+                .andExpect(cookie().httpOnly("apiKey", true))
+                // accessToken 쿠키도 같은 방식으로 지운다
+                .andExpect(cookie().value("accessToken", ""))
+                .andExpect(cookie().maxAge("accessToken", 0))
+                .andExpect(cookie().path("accessToken", "/"))
+                .andExpect(cookie().httpOnly("accessToken", true));
     }
 
     @Test

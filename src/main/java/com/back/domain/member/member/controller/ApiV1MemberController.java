@@ -78,7 +78,8 @@ public class ApiV1MemberController {
     // MemberDto는 다른 응답에서도 쓰이지만, apiKey는 본인 확인을 마친 로그인 응답에서만 내보내야 하므로.
     public record MemberLoginResBody(
             MemberDto item,
-            String apiKey
+            String apiKey,
+            String accessToken
     ) {
     }
 
@@ -101,18 +102,24 @@ public class ApiV1MemberController {
         // 본문의 apiKey도 계속 준다: Postman이나 앱은 쿠키 대신 Authorization 헤더를 쓰기 때문.
         rq.setCookie("apiKey", member.getApiKey());
 
+        // accessToken(JWT, 수명 20분)도 발급해서 본문과 쿠키 양쪽으로 준다.
+        // apiKey는 앞으로도 계속 쓴다: accessToken이 만료됐을 때 다시 발급받는 데 필요하다.
+        String accessToken = memberService.genAccessToken(member);
+        rq.setCookie("accessToken", accessToken);
+
         return new RsData<>(
                 "200-1",
                 "%s님 환영합니다.".formatted(member.getName()),
                 new MemberLoginResBody(
                         new MemberDto(member),
-                        member.getApiKey()
+                        member.getApiKey(),
+                        accessToken
                 )
         );
     }
 
 
-    // 로그아웃 = 브라우저에 있는 apiKey 쿠키 지우기
+    // 로그아웃 = 브라우저에 있는 apiKey, accessToken 쿠키 지우기
     // - HttpOnly 쿠키는 화면의 JS가 지울 수 없어서, 서버가 "지워라"는 응답을 보내 줘야 한다.
     // - DELETE: "로그인 상태(쿠키)를 없앤다"는 뜻
     // - 인증은 받지 않는다: 이미 키가 틀렸거나 만료된 사람도 쿠키는 지울 수 있어야 하므로
@@ -120,6 +127,7 @@ public class ApiV1MemberController {
     @Operation(summary = "로그아웃")
     public RsData<Void> logout() {
         rq.deleteCookie("apiKey");
+        rq.deleteCookie("accessToken");
 
         return new RsData<>(
                 "200-1",

@@ -12,6 +12,8 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class MemberService {
     private final MemberRepository memberRepository;
+    // 토큰 일은 AuthTokenService가 하지만, 바깥(컨트롤러, Rq)은 MemberService 하나만 통해서 부른다.
+    private final AuthTokenService authTokenService;
 
     public long count() {
         return memberRepository.count();
@@ -33,5 +35,9 @@ public class MemberService {
 
     public Optional<Member> findByApiKey(String apiKey) {
         return memberRepository.findByApiKey(apiKey);
+    }
+
+    public String genAccessToken(Member member) {
+        return authTokenService.genAccessToken(member);
     }
 }
