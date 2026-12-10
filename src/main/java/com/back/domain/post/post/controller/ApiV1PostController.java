@@ -7,6 +7,7 @@ import com.back.domain.post.post.service.PostService;
 import com.back.global.rq.Rq;
 import com.back.global.rsData.RsData;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -23,6 +24,7 @@ import java.util.List;
 @RequiredArgsConstructor
 @Validated
 @Tag(name = "ApiV1PostController", description = "API 글 컨트롤러")
+@SecurityRequirement(name = "bearerAuth") // Swagger의 Authorize 버튼에 넣은 값을 이 컨트롤러 요청에 붙인다
 public class ApiV1PostController {
     private final PostService postService;
     private final Rq rq; // 앱 전체에 1개(싱글톤). 요청별 정보는 Rq 안의 req(대역)가 찾아 준다
