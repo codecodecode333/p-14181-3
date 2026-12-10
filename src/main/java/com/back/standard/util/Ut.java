@@ -7,6 +7,7 @@ import io.jsonwebtoken.security.Keys;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 // Ut(Util): 어느 도메인에도 속하지 않는 범용 도구 모음
@@ -34,6 +35,30 @@ public class Ut {
                     .expiration(expiration)
                     .signWith(secretKey)
                     .compact();
+        }
+
+        // 진짜 토큰인가? = 이 시크릿 키로 서명됐고, 내용이 안 바뀌었고, 만료되지 않았나?
+        public static boolean isValid(String secret, String jwtStr) {
+            return payload(secret, jwtStr) != null;
+        }
+
+        // 진짜 토큰이면 내용(payload)을 Map으로, 아니면 null
+        // parseSignedClaims가 서명 확인 + 만료 확인을 한 번에 하고, 하나라도 틀리면 예외를 던진다.
+        public static Map<String, Object> payload(String secret, String jwtStr) {
+            SecretKey secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+
+            try {
+                return new LinkedHashMap<>(
+                        Jwts.parser()
+                                .verifyWith(secretKey)
+                                .build()
+                                .parseSignedClaims(jwtStr)
+                                .getPayload()
+                );
+            } catch (Exception e) {
+                // 서명 불일치(위조), 만료, 모양이 JWT가 아님 등 -> 모두 "유효하지 않음"
+                return null;
+            }
         }
     }
 }

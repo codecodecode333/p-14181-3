@@ -29,4 +29,17 @@ public class AuthTokenService {
                 Map.of("id", id, "username", username)
         );
     }
+
+    // accessToken에서 회원 정보(id, username) 꺼내기. 위조·만료 등으로 유효하지 않으면 null
+    // (iat, exp 같은 JWT 기본 항목은 빼고, 우리가 넣은 것만 돌려준다)
+    public Map<String, Object> payload(String accessToken) {
+        Map<String, Object> parsedPayload = Ut.jwt.payload(secret, accessToken);
+
+        if (parsedPayload == null) return null;
+
+        int id = (int) parsedPayload.get("id");
+        String username = (String) parsedPayload.get("username");
+
+        return Map.of("id", id, "username", username);
+    }
 }

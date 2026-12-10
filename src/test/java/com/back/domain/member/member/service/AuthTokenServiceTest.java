@@ -104,6 +104,64 @@ public class AuthTokenServiceTest {
                 .doesNotContain("apiKey");
     }
 
+    @Test
+    @DisplayName("Ut.jwt.isValid, Ut.jwt.payload: 진짜 토큰이면 내용을 꺼낸다")
+    void t5() {
+        Map<String, Object> payload = Map.of("name", "Paul", "age", 23);
+        String jwt = Ut.jwt.toString(secret, expireSeconds, payload);
+
+        assertThat(Ut.jwt.isValid(secret, jwt)).isTrue();
+        // 꺼낸 내용에는 우리가 넣은 값 + JWT 기본 항목(iat 발행시각, exp 만료시각)이 들어 있다
+        assertThat(Ut.jwt.payload(secret, jwt))
+                .containsAllEntriesOf(payload)
+                .containsKeys("iat", "exp");
+    }
+
+    @Test
+    @DisplayName("Ut.jwt.isValid: 내용을 바꾼 토큰, 다른 키로 서명한 토큰, 만료된 토큰은 가짜")
+    void t6() {
+        String jwt = Ut.jwt.toString(secret, expireSeconds, Map.of("id", 3, "username", "user1"));
+        String[] parts = jwt.split("\\.");
+
+        // 1) 위조: 내용만 admin으로 바꾸고 원래 서명을 그대로 붙임 -> 서명이 안 맞는다
+        String fakePayloadPart = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"id\":2,\"username\":\"admin\"}".getBytes(StandardCharsets.UTF_8));
+        String forged = parts[0] + "." + fakePayloadPart + "." + parts[2];
+        assertThat(Ut.jwt.isValid(secret, forged)).isFalse();
+        assertThat(Ut.jwt.payload(secret, forged)).isNull();
+
+        // 2) 다른 시크릿 키로 서명한 토큰 -> 우리 키로는 서명 확인 실패
+        String otherSecret = "zyxwvutsrqponmlkjihgfedcba0987654321zyxwvutsrqponmlkjihgfedcba0987654321";
+        String signedByOther = Ut.jwt.toString(otherSecret, expireSeconds, Map.of("id", 3, "username", "user1"));
+        assertThat(Ut.jwt.isValid(secret, signedByOther)).isFalse();
+
+        // 3) 만료: 수명을 -1초로 만들면 만들자마자 만료된 토큰
+        String expired = Ut.jwt.toString(secret, -1, Map.of("id", 3, "username", "user1"));
+        assertThat(Ut.jwt.isValid(secret, expired)).isFalse();
+
+        // 4) JWT 모양이 아닌 문자열
+        assertThat(Ut.jwt.isValid(secret, "not-a-jwt")).isFalse();
+    }
+
+    @Test
+    @DisplayName("authTokenService.payload(accessToken): 회원 id, username을 꺼내고, 가짜면 null")
+    void t7() {
+        Member memberUser1 = memberService.findByUsername("user1").get();
+        String accessToken = authTokenService.genAccessToken(memberUser1);
+
+        Map<String, Object> parsedPayload = authTokenService.payload(accessToken);
+
+        assertThat(parsedPayload)
+                .containsAllEntriesOf(
+                        Map.of(
+                                "id", memberUser1.getId(),
+                                "username", memberUser1.getUsername()
+                        )
+                );
+
+        assertThat(authTokenService.payload(accessToken + "x")).isNull();
+    }
+
     // JWT의 가운데 조각(내용)을 사람이 읽을 수 있는 JSON 문자열로 바꾼다
     private String decodePayloadPart(String jwt) {
         String payloadPart = jwt.split("\\.")[1];
