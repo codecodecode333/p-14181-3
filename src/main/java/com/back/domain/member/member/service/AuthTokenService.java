@@ -2,6 +2,7 @@ package com.back.domain.member.member.service;
 
 import com.back.domain.member.member.entity.Member;
 import com.back.standard.util.Ut;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
@@ -11,10 +12,12 @@ import java.util.Map;
 // - accessToken(JWT): 서버만 아는 시크릿 키로 서명되어 있어서, 서명만 확인하면 위조 여부를 안다 -> DB 조회 불필요
 @Service
 public class AuthTokenService {
-    // 서명용 시크릿 키 (서버만 알아야 하는 값, 최소 32바이트)
-    private final String secret = "abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopqrstuvwxyz1234567890";
-    // accessToken 수명: 1년 (임시)
-    private final int expireSeconds = 60 * 60 * 24 * 365;
+    // 서명용 시크릿 키, accessToken 수명은 설정 파일(application.yaml의 custom.*)에서 받는다.
+    // -> 코드를 안 고치고 환경(개발/운영)마다 다른 값을 넣을 수 있다.
+    @Value("${custom.jwt.secretKey}")
+    private String secret;
+    @Value("${custom.accessToken.expirationSeconds}")
+    private int expireSeconds;
 
     // 회원의 accessToken 만들기
     // 내용에는 "누구인지"를 알 수 있는 최소 정보(id, username)만 넣는다.

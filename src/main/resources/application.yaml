@@ -25,3 +25,12 @@ logging:
     org.hibernate.orm.jdbc.bind: TRACE
     org.hibernate.orm.jdbc.extract: TRACE
     org.springframework.transaction.interceptor: TRACE
+custom:
+  jwt:
+    # JWT 서명용 시크릿 키 (최소 32바이트)
+    # 주의: 이 값은 개발용이다. 저장소가 공개라서 누구나 볼 수 있으므로, 이 키로 서명된 토큰은 누구나 위조할 수 있다.
+    #       운영에서는 환경변수 CUSTOM_JWT_SECRETKEY 로 아무도 모르는 값을 넣어 덮어써야 한다.
+    secretKey: abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789
+  accessToken:
+    # accessToken 수명(초): 20분. "#{...}"는 스프링이 계산해 주는 식(SpEL)
+    expirationSeconds: "#{60*20}"

@@ -7,6 +7,7 @@ import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,10 +29,13 @@ public class AuthTokenServiceTest {
     @Autowired
     private AuthTokenService authTokenService;
 
-    // 서명용 시크릿 키: 서버만 알아야 하는 비밀 값 (HS256은 최소 32바이트 = 256비트 이상이어야 한다)
-    private final String secret = "abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopqrstuvwxyz1234567890";
-    // 토큰 수명: 1년
-    private final int expireSeconds = 60 * 60 * 24 * 365;
+    // 서비스와 같은 설정 값을 쓴다 (application.yaml의 custom.*)
+    // 서명용 시크릿 키: 서버만 알아야 하는 비밀 값 (HMAC은 최소 32바이트 = 256비트 이상이어야 한다)
+    @Value("${custom.jwt.secretKey}")
+    private String secret;
+    // 토큰 수명(초)
+    @Value("${custom.accessToken.expirationSeconds}")
+    private int expireSeconds;
 
     @Test
     @DisplayName("authTokenService 서비스가 존재한다.")
@@ -160,6 +164,22 @@ public class AuthTokenServiceTest {
                 );
 
         assertThat(authTokenService.payload(accessToken + "x")).isNull();
+    }
+
+    @Test
+    @DisplayName("accessToken 수명은 설정 파일의 값(20분)이다")
+    void t8() {
+        assertThat(expireSeconds).isEqualTo(60 * 20);
+
+        Member memberUser1 = memberService.findByUsername("user1").get();
+        String accessToken = authTokenService.genAccessToken(memberUser1);
+
+        // iat(발행 시각)과 exp(만료 시각)은 초 단위 -> 차이가 곧 수명
+        Map<String, Object> rawPayload = Ut.jwt.payload(secret, accessToken);
+        long iat = ((Number) rawPayload.get("iat")).longValue();
+        long exp = ((Number) rawPayload.get("exp")).longValue();
+
+        assertThat(exp - iat).isEqualTo(expireSeconds);
     }
 
     // JWT의 가운데 조각(내용)을 사람이 읽을 수 있는 JSON 문자열로 바꾼다
