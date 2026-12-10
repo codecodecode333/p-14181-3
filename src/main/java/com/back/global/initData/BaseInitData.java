@@ -12,6 +12,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Configuration
 @RequiredArgsConstructor
 public class BaseInitData {
@@ -33,11 +35,17 @@ public class BaseInitData {
     public void work1() {
         if (memberService.count() > 0) return;
 
-        memberService.join("system", "1234", "시스템");
-        memberService.join("admin", "1234", "관리자");
-        memberService.join("user1", "1234", "유저1");
-        memberService.join("user2", "1234", "유저2");
-        memberService.join("user3", "1234", "유저3");
+        Member memberSystem = memberService.join("system", "1234", "시스템");
+        Member memberAdmin = memberService.join("admin", "1234", "관리자");
+        Member memberUser1 = memberService.join("user1", "1234", "유저1");
+        Member memberUser2 = memberService.join("user2", "1234", "유저2");
+        Member memberUser3 = memberService.join("user3", "1234", "유저3");
+
+        // 개발 편의: 샘플 회원 5명은 apiKey를 username과 같게 한다.
+        // -> UUID를 매번 DB에서 찾아 복사할 필요 없이 "Authorization: Bearer user1"처럼 바로 요청할 수 있다.
+        // (트랜잭션 안이라 값만 바꾸면, 끝날 때 UPDATE가 자동으로 나간다 = 변경 감지)
+        for (Member member : List.of(memberSystem, memberAdmin, memberUser1, memberUser2, memberUser3))
+            member.modifyApiKey(member.getUsername());
     }
 
     @Transactional

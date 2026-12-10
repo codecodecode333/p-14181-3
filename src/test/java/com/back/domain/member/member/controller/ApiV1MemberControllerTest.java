@@ -317,4 +317,23 @@ public class ApiV1MemberControllerTest {
                 .andExpect(jsonPath("$.resultCode").value("401-3"))
                 .andExpect(jsonPath("$.msg").value("API 키가 유효하지 않습니다."));
     }
+
+    @Test
+    @DisplayName("내 정보, with sample member apiKey (= username)")
+    void t12() throws Exception {
+        ResultActions resultActions = mvc
+                .perform(
+                        get("/api/v1/members/me")
+                                // 샘플 회원은 apiKey가 username과 같아서 DB를 안 봐도 바로 요청할 수 있다
+                                .header("Authorization", "Bearer user1")
+                )
+                .andDo(print());
+
+        resultActions
+                .andExpect(handler().handlerType(ApiV1MemberController.class))
+                .andExpect(handler().methodName("me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultCode").value("200-1"))
+                .andExpect(jsonPath("$.msg").value("유저1님의 정보입니다."));
+    }
 }
