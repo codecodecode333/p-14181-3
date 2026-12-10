@@ -82,28 +82,28 @@ public class Rq {
 
     // 응답에 쿠키를 실어 보낸다. -> 응답 헤더에 "Set-Cookie: 이름=값; Path=/; HttpOnly"가 붙는다.
     // 브라우저는 이 쿠키를 저장해 두었다가, 이후 같은 사이트로 보내는 모든 요청에 자동으로 붙인다.
+    // 값이 없으면(null 또는 빈 값) "이 쿠키를 지워라"는 뜻으로 처리한다.
     public void setCookie(String name, String value) {
+        if (value == null) value = "";
+
         Cookie cookie = new Cookie(name, value);
         // Path=/ : 모든 주소로 가는 요청에 붙는다.
         //          안 정하면 쿠키를 만든 주소의 폴더(/api/v1/members) 아래로 가는 요청에만 붙어서
-        //          /api/v1/posts 요청에는 따라가지 않는다.
+        //          /api/v1/posts 요청에는 따라가지 않는다. (지울 때도 같은 Path여야 같은 쿠키로 인정된다)
         cookie.setPath("/");
         // HttpOnly : 브라우저의 JS(document.cookie)로는 읽을 수 없다.
         //            XSS로 남의 스크립트가 실행돼도 apiKey를 꺼내 갈 수 없다.
         cookie.setHttpOnly(true);
 
+        // 값이 없으면 수명(Max-Age) 0 = 브라우저가 바로 지운다.
+        if (value.isBlank()) cookie.setMaxAge(0);
+
         resp.addCookie(cookie);
     }
 
     // 쿠키 지우기. HttpOnly 쿠키는 JS가 못 건드리므로 서버만 지울 수 있다.
-    // 브라우저에게 "같은 이름, 같은 Path, 수명(Max-Age) 0인 쿠키"를 보내면 브라우저가 그 쿠키를 지운다.
-    // -> 응답 헤더: Set-Cookie: 이름=; Max-Age=0; Path=/; HttpOnly
+    // 만들기와 지우기가 Path, HttpOnly 설정을 똑같이 써야 하므로 한 곳(setCookie)에 모았다.
     public void deleteCookie(String name) {
-        Cookie cookie = new Cookie(name, "");
-        cookie.setPath("/");      // 만들 때와 Path가 같아야 같은 쿠키로 인정된다
-        cookie.setHttpOnly(true);
-        cookie.setMaxAge(0);      // 수명 0초 = 바로 삭제
-
-        resp.addCookie(cookie);
+        setCookie(name, null);
     }
 }
