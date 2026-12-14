@@ -354,8 +354,8 @@ public class ApiV1MemberControllerTest {
                 .andDo(print());
 
         resultActions
-                .andExpect(handler().handlerType(ApiV1MemberController.class))
-                .andExpect(handler().methodName("me"))
+                // 입구컷: 인증 정보가 틀려서 필터에서 거절됐다 -> 컨트롤러까지 가지 않는다
+                .andExpect(result -> assertThat(result.getHandler()).isNull())
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.resultCode").value("401-3"))
                 .andExpect(jsonPath("$.msg").value("API 키가 유효하지 않습니다."));
@@ -447,7 +447,8 @@ public class ApiV1MemberControllerTest {
 
         // apiKey는 필수: 진짜 accessToken만 있어도 apiKey가 없으면 거절
         resultActions
-                .andExpect(handler().methodName("me"))
+                // 입구컷: 인증 정보가 틀려서 필터에서 거절됐다 -> 컨트롤러까지 가지 않는다
+                .andExpect(result -> assertThat(result.getHandler()).isNull())
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.resultCode").value("401-1"));
     }

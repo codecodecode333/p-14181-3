@@ -6,29 +6,18 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 // 스프링 시큐리티 설정
 // 시큐리티는 의존성만 넣으면 "모든 요청은 로그인해야 한다"로 동작한다. (우리 apiKey·accessToken 방식은 모른다)
 // -> GET은 401(Basic 로그인 요구), POST/PUT/DELETE는 403(CSRF 토큰 없음)으로 막혀서 테스트 57개가 실패했다.
-// 그래서 일단 모든 요청을 허용하고, 인증·인가는 지금까지처럼 우리 코드(Rq)가 한다.
-// 시큐리티에게 인증을 하나씩 맡기는 것은 다음 단계들에서 한다.
+// 그래서 시큐리티의 판단은 일단 "모두 허용"으로 두고, 인증은 우리 필터(CustomAuthenticationFilter)와 Rq가 한다.
+// 시큐리티에게 "이 요청은 인증됐다"고 알려 주는 것은 다음 단계들에서 한다.
 @Configuration
 @RequiredArgsConstructor
 public class SecurityConfig {
     private final CustomAuthenticationFilter customAuthenticationFilter;
-
-    // 비밀번호 암호화 도구 (BCrypt)
-    // - 같은 비밀번호라도 암호화할 때마다 결과가 다르다. (salt라는 무작위 값을 섞기 때문)
-    // - 되돌릴 수 없다. 로그인할 때는 "입력값을 같은 방식으로 섞어 보니 일치하는가"(matches)로 확인한다.
-    // - 일부러 느리게(약 0.1초) 만들어서, DB가 털려도 비밀번호를 하나하나 맞혀 보기 어렵다.
-    @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
-    }
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) {

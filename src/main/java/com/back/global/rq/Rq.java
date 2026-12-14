@@ -20,10 +20,14 @@ import java.util.Optional;
 // - Rq는 요청마다 달라지는 값을 자기 필드에 저장하지 않는다. (필요할 때마다 req에게 묻는다)
 // - req는 진짜 요청서가 아니라 "지금 이 스레드가 처리 중인 요청서"를 찾아 주는 대역(프록시)이다.
 // 주의: 여기에 private Member actor; 같은 필드를 두고 값을 저장하면, 모든 요청이 같은 칸을 같이 써서
-//       A의 요청이 B로 인증되는 사고가 난다. 그런 값이 필요해지면 다시 @RequestScope를 붙여야 한다.
+//       A의 요청이 B로 인증되는 사고가 난다.
+//       요청마다 기억할 값은 요청 속성(req.setAttribute)에 둔다. 요청 속성은 그 요청 하나에만 딸려 있다. (getActor 참고)
 @Component
 @RequiredArgsConstructor
 public class Rq {
+    // 이번 요청의 인증 결과(회원)를 기억해 두는 요청 속성 이름
+    private static final String ACTOR_ATTRIBUTE_NAME = "rq.actor";
+
     private final MemberService memberService;
     private final HttpServletRequest req; // 대역: 부를 때마다 "지금 요청"의 요청서(주소, 헤더, 바디)로 연결된다
     private final HttpServletResponse resp; // 대역: 부를 때마다 "지금 요청"의 응답서로 연결된다 (req와 같은 원리)
@@ -38,7 +42,12 @@ public class Rq {
     // 인증 실패는 모두 401(= 누구인지 증명이 없거나 틀림). 끝번호로 이유를 구분한다.
     //   401-1 인증 정보 없음 / 401-2 Bearer 형식 아님 / 401-3 틀린 apiKey
     // getActor는 "인증 순서"만 이야기한다. 헤더·쿠키를 안전하게 꺼내는 방법은 아래 도우미 메서드가 맡는다.
+    //
+    // 한 요청 안에서 여러 번 불려도 인증은 한 번만 한다. (보통 필터에서 한 번, 컨트롤러에서 한 번 불린다)
+    // -> 두 번째부터는 기억해 둔 회원을 돌려준다. DB 조회, 토큰 재발급(Set-Cookie)이 두 번 일어나지 않는다.
     public Member getActor() {
+        if (req.getAttribute(ACTOR_ATTRIBUTE_NAME) instanceof Member actor) return actor;
+
         String apiKey;
         String accessToken;
 
@@ -99,12 +108,16 @@ public class Rq {
             setHeader("Authorization", newAccessToken); // 앱, Postman: 응답 헤더에서 꺼내 다음 요청에 쓴다
         }
 
+        // 7) 이번 요청 동안 기억해 둔다. (실패하면 예외가 나서 여기까지 오지 않으므로, 성공한 결과만 기억된다)
+        req.setAttribute(ACTOR_ATTRIBUTE_NAME, member);
+
         return member;
     }
 
     // 헤더 값 꺼내기. 없거나 빈 값이면 defaultValue.
     // Optional = "있을 수도, 없을 수도 있는 값"을 담는 상자 (009 로그인의 findByUsername().filter().orElseThrow()와 같은 모양)
-    private String getHeader(String name, String defaultValue) {
+    // public: 인증 필터도 "인증 정보를 보냈는가?"를 확인할 때 쓴다.
+    public String getHeader(String name, String defaultValue) {
         return Optional
                 .ofNullable(req.getHeader(name))          // null이면 빈 상자
                 .filter(headerValue -> !headerValue.isBlank()) // 빈 값이면 버리기
@@ -118,7 +131,8 @@ public class Rq {
 
     // 쿠키 값 꺼내기. 그 이름의 쿠키가 없거나 빈 값이면 defaultValue.
     // 쿠키가 하나도 없으면 getCookies()는 빈 배열이 아니라 null -> 빈 배열로 바꿔서 null 걱정을 없앤다.
-    private String getCookieValue(String name, String defaultValue) {
+    // public: getHeader와 같은 이유
+    public String getCookieValue(String name, String defaultValue) {
         return Arrays.stream(Optional.ofNullable(req.getCookies()).orElse(new Cookie[0]))
                 .filter(cookie -> name.equals(cookie.getName()))
                 .map(Cookie::getValue)
