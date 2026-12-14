@@ -1,5 +1,6 @@
 package com.back.global.security;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -8,6 +9,7 @@ import org.springframework.security.config.annotation.web.configurers.HeadersCon
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 // 스프링 시큐리티 설정
 // 시큐리티는 의존성만 넣으면 "모든 요청은 로그인해야 한다"로 동작한다. (우리 apiKey·accessToken 방식은 모른다)
@@ -15,7 +17,10 @@ import org.springframework.security.web.SecurityFilterChain;
 // 그래서 일단 모든 요청을 허용하고, 인증·인가는 지금까지처럼 우리 코드(Rq)가 한다.
 // 시큐리티에게 인증을 하나씩 맡기는 것은 다음 단계들에서 한다.
 @Configuration
+@RequiredArgsConstructor
 public class SecurityConfig {
+    private final CustomAuthenticationFilter customAuthenticationFilter;
+
     // 비밀번호 암호화 도구 (BCrypt)
     // - 같은 비밀번호라도 암호화할 때마다 결과가 다르다. (salt라는 무작위 값을 섞기 때문)
     // - 되돌릴 수 없다. 로그인할 때는 "입력값을 같은 방식으로 섞어 보니 일치하는가"(matches)로 확인한다.
@@ -44,7 +49,10 @@ public class SecurityConfig {
                 // - Authorization 헤더로 인증하는 요청은 안전하다: 다른 사이트는 우리 헤더를 붙일 수 없다.
                 // - 쿠키로 인증하는 요청은 브라우저의 SameSite 기본값(Lax)에 기대고 있다.
                 //   (다른 사이트에서 보낸 POST/PUT/DELETE에는 쿠키를 붙이지 않음. 단, 모든 브라우저가 Lax가 기본은 아니다)
-                .csrf(AbstractHttpConfigurer::disable);
+                .csrf(AbstractHttpConfigurer::disable)
+                // 우리 인증 필터를 시큐리티의 아이디·비밀번호 로그인 필터(UsernamePasswordAuthenticationFilter) 앞에 끼운다.
+                // -> 시큐리티가 "인증됐나?"를 따지기 전에 우리 필터가 먼저 요청을 본다.
+                .addFilterBefore(customAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }

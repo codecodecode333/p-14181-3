@@ -4,3 +4,8 @@ spring:
     username: sa
     password:
     driver-class-name: org.h2.Driver
+logging:
+  level:
+    # 우리 코드(com.back)의 로그는 DEBUG까지 본다. (스프링 부트 기본은 INFO라서 logger.debug가 안 보인다)
+    # 개발·테스트에서만: 운영(prod)에서 DEBUG까지 찍으면 로그가 너무 많아지고, 민감한 값이 남을 수 있다.
+    com.back: DEBUG
