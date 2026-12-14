@@ -5,6 +5,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 // 스프링 시큐리티 설정
@@ -14,6 +16,15 @@ import org.springframework.security.web.SecurityFilterChain;
 // 시큐리티에게 인증을 하나씩 맡기는 것은 다음 단계들에서 한다.
 @Configuration
 public class SecurityConfig {
+    // 비밀번호 암호화 도구 (BCrypt)
+    // - 같은 비밀번호라도 암호화할 때마다 결과가 다르다. (salt라는 무작위 값을 섞기 때문)
+    // - 되돌릴 수 없다. 로그인할 때는 "입력값을 같은 방식으로 섞어 보니 일치하는가"(matches)로 확인한다.
+    // - 일부러 느리게(약 0.1초) 만들어서, DB가 털려도 비밀번호를 하나하나 맞혀 보기 어렵다.
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) {
         http

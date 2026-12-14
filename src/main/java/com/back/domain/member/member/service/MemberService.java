@@ -4,6 +4,7 @@ import com.back.domain.member.member.entity.Member;
 import com.back.domain.member.member.repository.MemberRepository;
 import com.back.global.exception.ServiceException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -16,6 +17,7 @@ public class MemberService {
     private final MemberRepository memberRepository;
     // 토큰 일은 AuthTokenService가 하지만, 바깥(컨트롤러, Rq)은 MemberService 하나만 통해서 부른다.
     private final AuthTokenService authTokenService;
+    private final PasswordEncoder passwordEncoder;
 
     public long count() {
         return memberRepository.count();
@@ -26,9 +28,17 @@ public class MemberService {
         if (findByUsername(username).isPresent())
             throw new ServiceException("409-1", "이미 존재하는 아이디입니다.");
 
-        Member member = new Member(username, password, name);
+        // 비밀번호는 암호화해서 저장한다. (DB가 털려도 원래 비밀번호는 알 수 없게)
+        // 여기(서비스)에서 하는 이유: 어느 경로(API, 샘플 데이터)로 가입하든 빠짐없이 암호화되도록
+        Member member = new Member(username, passwordEncoder.encode(password), name);
 
         return memberRepository.save(member);
+    }
+
+    // 입력한 비밀번호가 이 회원의 (암호화된) 비밀번호와 일치하는가?
+    // 암호화된 값은 되돌릴 수 없으므로 equals가 아니라 passwordEncoder.matches로 비교한다.
+    public boolean matchesPassword(Member member, String rawPassword) {
+        return passwordEncoder.matches(rawPassword, member.getPassword());
     }
 
     public Optional<Member> findByUsername(String username) {

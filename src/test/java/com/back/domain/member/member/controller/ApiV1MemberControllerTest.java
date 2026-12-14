@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -35,6 +36,8 @@ public class ApiV1MemberControllerTest {
     private MemberService memberService;
     @Value("${custom.jwt.secretKey}")
     private String jwtSecretKey;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
 
     @Test
@@ -71,6 +74,36 @@ public class ApiV1MemberControllerTest {
                 .andExpect(jsonPath("$.data.username").doesNotExist())
                 .andExpect(jsonPath("$.data.password").doesNotExist())
                 .andExpect(jsonPath("$.data.apiKey").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("회원가입하면 비밀번호는 암호화되어 저장된다")
+    void t22() throws Exception {
+        mvc
+                .perform(
+                        post("/api/v1/members")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {
+                                            "username": "usernew",
+                                            "password": "1234",
+                                            "name": "무명"
+                                        }
+                                        """)
+                )
+                .andDo(print())
+                .andExpect(status().isCreated());
+
+        String savedPassword = memberService.findByUsername("usernew").get().getPassword();
+
+        // DB에는 원래 비밀번호가 아니라 BCrypt로 암호화된 값($2a$...)이 있다
+        assertThat(savedPassword).isNotEqualTo("1234");
+        assertThat(savedPassword).startsWith("$2a$");
+        // 되돌릴 수는 없지만, 입력값이 맞는지는 확인할 수 있다
+        assertThat(passwordEncoder.matches("1234", savedPassword)).isTrue();
+        assertThat(passwordEncoder.matches("12345", savedPassword)).isFalse();
+        // 같은 비밀번호라도 암호화할 때마다 결과가 다르다 (salt)
+        assertThat(passwordEncoder.encode("1234")).isNotEqualTo(savedPassword);
     }
 
     @Test

@@ -93,10 +93,10 @@ public class ApiV1MemberController {
         // 없는 아이디와 틀린 비밀번호를 같은 응답으로 처리한다.
         // 구분해서 알려주면 "이 아이디는 가입돼 있다"는 정보가 새어 나가기 때문.
         // 1) 아이디로 회원 찾기 (없으면 빈 Optional)
-        // 2) 비밀번호가 맞을 때만 남기기
+        // 2) 비밀번호가 맞을 때만 남기기 (DB에는 암호화된 값이 있으므로 equals가 아니라 matches)
         // 3) 남은 게 없으면 401
         Member member = memberService.findByUsername(reqBody.username())
-                .filter(m -> m.getPassword().equals(reqBody.password()))
+                .filter(m -> memberService.matchesPassword(m, reqBody.password()))
                 .orElseThrow(() -> new ServiceException("401-1", "아이디 또는 비밀번호가 일치하지 않습니다."));
 
         // 브라우저용: apiKey를 HttpOnly 쿠키로도 내려준다. (이후 요청마다 브라우저가 자동으로 붙임)
