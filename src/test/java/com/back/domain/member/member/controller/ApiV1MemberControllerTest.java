@@ -470,6 +470,100 @@ public class ApiV1MemberControllerTest {
     }
 
     @Test
+    @DisplayName("accessToken이 유효하지 않으면 apiKey로 확인하고 새 accessToken을 발급")
+    void t19() throws Exception {
+        Member actor = memberService.findByUsername("user1").get();
+
+        ResultActions resultActions = mvc
+                .perform(
+                        get("/api/v1/members/me")
+                                .header("Authorization", "Bearer %s %s".formatted(actor.getApiKey(), "wrong-access-token"))
+                )
+                .andDo(print());
+
+        resultActions
+                .andExpect(handler().methodName("me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(actor.getId()))
+                // 새 accessToken이 쿠키(브라우저용)와 Authorization 응답 헤더(앱용) 양쪽으로 온다
+                .andExpect(cookie().path("accessToken", "/"))
+                .andExpect(cookie().httpOnly("accessToken", true))
+                .andExpect(result -> {
+                    String cookieAccessToken = result.getResponse().getCookie("accessToken").getValue();
+                    String headerAccessToken = result.getResponse().getHeader("Authorization");
+
+                    assertThat(cookieAccessToken).isNotBlank();
+                    assertThat(headerAccessToken).isEqualTo(cookieAccessToken);
+
+                    // 새 토큰은 진짜이고, 주인은 apiKey의 주인(user1)이다
+                    assertThat(memberService.payload(headerAccessToken))
+                            .containsEntry("id", actor.getId())
+                            .containsEntry("name", actor.getName());
+                });
+    }
+
+    @Test
+    @DisplayName("정말로 만료된 accessToken 쿠키도 apiKey 쿠키로 확인하고 새로 발급")
+    void t20() throws Exception {
+        Member actor = memberService.findByUsername("user1").get();
+        // 수명 -1초: 만들자마자 만료된 진짜 토큰 (서명은 맞다)
+        String expiredAccessToken = Ut.jwt.toString(
+                jwtSecretKey,
+                -1,
+                Map.of("id", actor.getId(), "username", actor.getUsername(), "name", actor.getName())
+        );
+
+        ResultActions resultActions = mvc
+                .perform(
+                        get("/api/v1/members/me")
+                                // 브라우저: 20분이 지나 만료된 accessToken 쿠키 + apiKey 쿠키
+                                .cookie(
+                                        new Cookie("apiKey", actor.getApiKey()),
+                                        new Cookie("accessToken", expiredAccessToken)
+                                )
+                )
+                .andDo(print());
+
+        resultActions
+                .andExpect(handler().methodName("me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(actor.getId()))
+                .andExpect(result -> {
+                    String newAccessToken = result.getResponse().getCookie("accessToken").getValue();
+
+                    assertThat(newAccessToken).isNotEqualTo(expiredAccessToken);
+                    assertThat(memberService.payload(newAccessToken)).containsEntry("id", actor.getId());
+                });
+    }
+
+    @Test
+    @DisplayName("accessToken이 유효하거나 아예 없으면 새로 발급하지 않는다")
+    void t21() throws Exception {
+        Member actor = memberService.findByUsername("user1").get();
+        String validAccessToken = memberService.genAccessToken(actor);
+
+        // 1) 진짜 accessToken -> 그대로 쓰면 되므로 새로 발급할 이유가 없다
+        mvc
+                .perform(
+                        get("/api/v1/members/me")
+                                .header("Authorization", "Bearer %s %s".formatted(actor.getApiKey(), validAccessToken))
+                )
+                .andExpect(status().isOk())
+                .andExpect(cookie().doesNotExist("accessToken"))
+                .andExpect(header().doesNotExist("Authorization"));
+
+        // 2) apiKey만 보냄 -> accessToken을 쓰지 않는 클라이언트로 보고 발급하지 않는다
+        mvc
+                .perform(
+                        get("/api/v1/members/me")
+                                .header("Authorization", "Bearer " + actor.getApiKey())
+                )
+                .andExpect(status().isOk())
+                .andExpect(cookie().doesNotExist("accessToken"))
+                .andExpect(header().doesNotExist("Authorization"));
+    }
+
+    @Test
     @DisplayName("내 정보, with sample member apiKey (= username)")
     void t12() throws Exception {
         ResultActions resultActions = mvc

@@ -34,6 +34,7 @@ public class Rq {
     //   헤더 모양: "Bearer {apiKey}" 또는 "Bearer {apiKey} {accessToken}"
     // 회원을 확인하는 순서: accessToken(서명만 확인) -> 없거나 가짜·만료면 apiKey(DB 조회)
     //   apiKey는 필수, accessToken은 선택
+    //   보낸 accessToken이 가짜·만료였다면 새 accessToken을 발급해 응답(쿠키, Authorization 헤더)에 싣는다.
     // 인증 실패는 모두 401(= 누구인지 증명이 없거나 틀림). 끝번호로 이유를 구분한다.
     //   401-1 인증 정보 없음 / 401-2 Bearer 형식 아님 / 401-3 틀린 apiKey
     // getActor는 "인증 순서"만 이야기한다. 헤더·쿠키를 안전하게 꺼내는 방법은 아래 도우미 메서드가 맡는다.
@@ -66,8 +67,10 @@ public class Rq {
 
         // 4) accessToken이 있고 진짜(서명 일치, 만료 전)면 그 안의 id로 회원을 찾는다.
         Member member = null;
+        boolean isAccessTokenExists = !accessToken.isBlank();
+        boolean isAccessTokenValid = false;
 
-        if (!accessToken.isBlank()) {
+        if (isAccessTokenExists) {
             Map<String, Object> payload = memberService.payload(accessToken);
 
             if (payload != null) {
@@ -78,6 +81,7 @@ public class Rq {
                 // DB 조회 없이 토큰 내용만으로 회원 객체를 만든다. (서명이 맞으니 내용을 믿어도 된다)
                 // -> 인증을 위한 SELECT가 사라진다. 대신 이 객체에는 토큰에 담긴 id, username, name만 있다.
                 member = new Member(id, username, name);
+                isAccessTokenValid = true;
             }
         }
 
@@ -85,6 +89,15 @@ public class Rq {
         if (member == null)
             member = memberService.findByApiKey(apiKey)
                     .orElseThrow(() -> new ServiceException("401-3", "API 키가 유효하지 않습니다."));
+
+        // 6) accessToken을 보냈는데 쓸 수 없었다면(만료·가짜), apiKey로 확인한 회원에게 새 accessToken을 발급한다.
+        //    = apiKey가 리프레시 토큰 역할. 다음 요청부터는 새 accessToken으로 다시 DB 없이 인증된다.
+        if (isAccessTokenExists && !isAccessTokenValid) {
+            String newAccessToken = memberService.genAccessToken(member);
+
+            setCookie("accessToken", newAccessToken);   // 브라우저: 쿠키가 자동으로 바뀐다
+            setHeader("Authorization", newAccessToken); // 앱, Postman: 응답 헤더에서 꺼내 다음 요청에 쓴다
+        }
 
         return member;
     }
@@ -96,6 +109,11 @@ public class Rq {
                 .ofNullable(req.getHeader(name))          // null이면 빈 상자
                 .filter(headerValue -> !headerValue.isBlank()) // 빈 값이면 버리기
                 .orElse(defaultValue);                    // 상자가 비었으면 기본값
+    }
+
+    // 응답 헤더에 값을 싣는다. (쿠키를 쓰지 않는 클라이언트에게 값을 돌려줄 때)
+    private void setHeader(String name, String value) {
+        resp.setHeader(name, value);
     }
 
     // 쿠키 값 꺼내기. 그 이름의 쿠키가 없거나 빈 값이면 defaultValue.
