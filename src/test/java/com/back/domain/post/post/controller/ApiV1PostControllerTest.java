@@ -106,6 +106,73 @@ public class ApiV1PostControllerTest {
     }
 
     @Test
+    @DisplayName("글 작성, with wrong apiKey, with valid accessToken")
+    void t16() throws Exception {
+        Member actor = memberService.findByUsername("user2").get();
+        String actorAccessToken = memberService.genAccessToken(actor);
+
+        ResultActions resultActions = mvc
+                .perform(
+                        post("/api/v1/posts")
+                                // apiKey는 틀렸지만 accessToken은 진짜
+                                .header("Authorization", "Bearer wrong-api-key " + actorAccessToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {
+                                            "title": "제목",
+                                            "content": "내용"
+                                        }
+                                        """)
+                )
+                .andDo(print());
+
+        Post post = postService.findLatest().get();
+
+        // accessToken이 진짜면 apiKey는 확인하지 않는다 -> 성공
+        resultActions
+                .andExpect(handler().handlerType(ApiV1PostController.class))
+                .andExpect(handler().methodName("write"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.id").value(post.getId()))
+                .andExpect(jsonPath("$.data.authorId").value(actor.getId()))
+                .andExpect(jsonPath("$.data.authorName").value(actor.getName()));
+    }
+
+    @Test
+    @DisplayName("글 작성, with wrong apiKey cookie, with valid accessToken cookie")
+    void t17() throws Exception {
+        Member actor = memberService.findByUsername("user2").get();
+        String actorAccessToken = memberService.genAccessToken(actor);
+
+        ResultActions resultActions = mvc
+                .perform(
+                        post("/api/v1/posts")
+                                .cookie(
+                                        new Cookie("apiKey", "wrong-api-key"),
+                                        new Cookie("accessToken", actorAccessToken)
+                                )
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {
+                                            "title": "제목",
+                                            "content": "내용"
+                                        }
+                                        """)
+                )
+                .andDo(print());
+
+        Post post = postService.findLatest().get();
+
+        resultActions
+                .andExpect(handler().handlerType(ApiV1PostController.class))
+                .andExpect(handler().methodName("write"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.id").value(post.getId()))
+                .andExpect(jsonPath("$.data.authorId").value(actor.getId()))
+                .andExpect(jsonPath("$.data.authorName").value(actor.getName()));
+    }
+
+    @Test
     @DisplayName("글 작성, without title")
     void t7() throws Exception {
         ResultActions resultActions = mvc
