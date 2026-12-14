@@ -239,15 +239,16 @@ public class ApiV1MemberControllerTest {
                 .andExpect(handler().handlerType(ApiV1MemberController.class))
                 .andExpect(handler().methodName("me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.resultCode").value("200-1"))
-                .andExpect(jsonPath("$.msg").value("%s님의 정보입니다.".formatted(actor.getName())))
-                .andExpect(jsonPath("$.data.id").value(actor.getId()))
-                .andExpect(jsonPath("$.data.createDate").value(Matchers.startsWith(actor.getCreateDate().toString().substring(0, 20))))
-                .andExpect(jsonPath("$.data.modifyDate").value(Matchers.startsWith(actor.getModifyDate().toString().substring(0, 20))))
-                .andExpect(jsonPath("$.data.name").value(actor.getName()))
+                // 내 정보는 RsData(resultCode, msg, data)로 감싸지 않고 회원 정보만 준다
+                .andExpect(jsonPath("$.resultCode").doesNotExist())
+                .andExpect(jsonPath("$.id").value(actor.getId()))
+                .andExpect(jsonPath("$.createDate").value(Matchers.startsWith(actor.getCreateDate().toString().substring(0, 20))))
+                .andExpect(jsonPath("$.modifyDate").value(Matchers.startsWith(actor.getModifyDate().toString().substring(0, 20))))
+                .andExpect(jsonPath("$.name").value(actor.getName()))
+                .andExpect(jsonPath("$.username").value(actor.getUsername()))
                 // 내 정보여도 apiKey, 비밀번호는 내보내지 않는다
-                .andExpect(jsonPath("$.data.apiKey").doesNotExist())
-                .andExpect(jsonPath("$.data.password").doesNotExist());
+                .andExpect(jsonPath("$.apiKey").doesNotExist())
+                .andExpect(jsonPath("$.password").doesNotExist());
     }
 
     @Test
@@ -284,9 +285,7 @@ public class ApiV1MemberControllerTest {
                 .andExpect(handler().handlerType(ApiV1MemberController.class))
                 .andExpect(handler().methodName("me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.resultCode").value("200-1"))
-                .andExpect(jsonPath("$.msg").value("%s님의 정보입니다.".formatted(actor.getName())))
-                .andExpect(jsonPath("$.data.id").value(actor.getId()));
+                .andExpect(jsonPath("$.id").value(actor.getId()));
     }
 
     @Test
@@ -308,7 +307,7 @@ public class ApiV1MemberControllerTest {
                 .andExpect(handler().handlerType(ApiV1MemberController.class))
                 .andExpect(handler().methodName("me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(headerOwner.getId()));
+                .andExpect(jsonPath("$.id").value(headerOwner.getId()));
     }
 
     @Test
@@ -375,10 +374,10 @@ public class ApiV1MemberControllerTest {
         resultActions
                 .andExpect(handler().methodName("me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(tokenOwner.getId()))
+                .andExpect(jsonPath("$.id").value(tokenOwner.getId()))
                 // accessToken으로 인증해도 내 정보는 빠짐없이 나와야 한다
-                .andExpect(jsonPath("$.data.name").value(tokenOwner.getName()))
-                .andExpect(jsonPath("$.data.createDate").isNotEmpty());
+                .andExpect(jsonPath("$.name").value(tokenOwner.getName()))
+                .andExpect(jsonPath("$.createDate").isNotEmpty());
     }
 
     @Test
@@ -397,7 +396,7 @@ public class ApiV1MemberControllerTest {
         resultActions
                 .andExpect(handler().methodName("me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(actor.getId()));
+                .andExpect(jsonPath("$.id").value(actor.getId()));
     }
 
     @Test
@@ -440,7 +439,7 @@ public class ApiV1MemberControllerTest {
         resultActions
                 .andExpect(handler().methodName("me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(actor.getId()));
+                .andExpect(jsonPath("$.id").value(actor.getId()));
     }
 
     @Test
@@ -466,7 +465,7 @@ public class ApiV1MemberControllerTest {
         resultActions
                 .andExpect(handler().methodName("me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(apiKeyOwner.getId()));
+                .andExpect(jsonPath("$.id").value(apiKeyOwner.getId()));
     }
 
     @Test
@@ -484,7 +483,7 @@ public class ApiV1MemberControllerTest {
         resultActions
                 .andExpect(handler().methodName("me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(actor.getId()))
+                .andExpect(jsonPath("$.id").value(actor.getId()))
                 // 새 accessToken이 쿠키(브라우저용)와 Authorization 응답 헤더(앱용) 양쪽으로 온다
                 .andExpect(cookie().path("accessToken", "/"))
                 .andExpect(cookie().httpOnly("accessToken", true))
@@ -527,7 +526,7 @@ public class ApiV1MemberControllerTest {
         resultActions
                 .andExpect(handler().methodName("me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(actor.getId()))
+                .andExpect(jsonPath("$.id").value(actor.getId()))
                 .andExpect(result -> {
                     String newAccessToken = result.getResponse().getCookie("accessToken").getValue();
 
@@ -578,7 +577,7 @@ public class ApiV1MemberControllerTest {
                 .andExpect(handler().handlerType(ApiV1MemberController.class))
                 .andExpect(handler().methodName("me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.resultCode").value("200-1"))
-                .andExpect(jsonPath("$.msg").value("유저1님의 정보입니다."));
+                .andExpect(jsonPath("$.username").value("user1"))
+                .andExpect(jsonPath("$.name").value("유저1"));
     }
 }

@@ -1,6 +1,7 @@
 package com.back.domain.member.member.controller;
 
 import com.back.domain.member.member.dto.MemberDto;
+import com.back.domain.member.member.dto.MemberWithUsernameDto;
 import com.back.domain.member.member.entity.Member;
 import com.back.domain.member.member.service.MemberService;
 import com.back.global.exception.ServiceException;
@@ -139,20 +140,19 @@ public class ApiV1MemberController {
     // 내 정보: "지금 로그인한 사람이 누구인가?"를 화면이 서버에 묻는 API
     // - 조회이므로 GET, 주소의 me(나)도 명사
     // - 인증만 하면 끝 (요청을 보낸 사람 = 정보의 주인이므로 인가가 필요 없다)
-    // - apiKey는 내보내지 않는다 (MemberDto에는 apiKey가 없다)
+    // - 응답은 RsData로 감싸지 않고 회원 정보만 준다. (다른 조회 API와 같은 방식)
+    //   화면은 페이지를 열 때마다 이 API로 로그인 여부를 확인하는데, 성공이면 회원 정보만 있으면 된다.
+    //   실패(401)는 여전히 RsData 모양(resultCode, msg)으로 온다.
+    // - 본인이므로 username(로그인 아이디)은 보여 준다. apiKey, password는 여전히 내보내지 않는다.
     @GetMapping("/me")
     @Transactional(readOnly = true)
     @Operation(summary = "내 정보")
-    public RsData<MemberDto> me() {
+    public MemberWithUsernameDto me() {
         // 내 정보는 토큰이 아니라 DB에서 읽는다.
         // - 토큰 속 이름은 발급 시점의 값이라, 그 뒤에 이름을 바꿨다면 최대 20분 동안 옛 이름이다.
         // - 내 정보처럼 "지금 값"이 보장되어야 하는 화면은 토큰에 기대면 안 된다. (가입일 등 토큰에 없는 값도 있다)
         Member actor = memberService.findById(rq.getActor().getId()).get();
 
-        return new RsData<>(
-                "200-1",
-                "%s님의 정보입니다.".formatted(actor.getName()),
-                new MemberDto(actor)
-        );
+        return new MemberWithUsernameDto(actor);
     }
 }
