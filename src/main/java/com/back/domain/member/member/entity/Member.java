@@ -39,4 +39,13 @@ public class Member extends BaseEntity {
     public void modifyApiKey(String apiKey) {
         this.apiKey = apiKey;
     }
+
+    // 관리자인가? 지금은 역할(role) 칸이 없어서 아이디로 정한다. (샘플 회원 system, admin)
+    // username만 보므로, accessToken으로 만든 회원 객체(DB 조회 없음)로도 판단할 수 있다.
+    public boolean isAdmin() {
+        if ("system".equals(username)) return true;
+        if ("admin".equals(username)) return true;
+
+        return false;
+    }
 }
