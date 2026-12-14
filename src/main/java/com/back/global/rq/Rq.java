@@ -73,10 +73,11 @@ public class Rq {
             if (payload != null) {
                 int id = (int) payload.get("id");
                 String username = (String) payload.get("username");
+                String name = (String) payload.get("name");
 
                 // DB 조회 없이 토큰 내용만으로 회원 객체를 만든다. (서명이 맞으니 내용을 믿어도 된다)
-                // -> 인증을 위한 SELECT가 사라진다. 대신 이 객체에는 토큰에 담긴 id, username만 있다.
-                member = new Member(id, username);
+                // -> 인증을 위한 SELECT가 사라진다. 대신 이 객체에는 토큰에 담긴 id, username, name만 있다.
+                member = new Member(id, username, name);
             }
         }
 

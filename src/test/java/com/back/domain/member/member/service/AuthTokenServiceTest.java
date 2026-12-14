@@ -91,7 +91,7 @@ public class AuthTokenServiceTest {
     }
 
     @Test
-    @DisplayName("authTokenService.genAccessToken(member): 내용에 회원 id, username이 들어 있다")
+    @DisplayName("authTokenService.genAccessToken(member): 내용에 회원 id, username, name이 들어 있다")
     void t4() {
         Member memberUser1 = memberService.findByUsername("user1").get();
 
@@ -103,6 +103,7 @@ public class AuthTokenServiceTest {
         assertThat(decodePayloadPart(accessToken))
                 .contains("\"id\":%d".formatted(memberUser1.getId()))
                 .contains("\"username\":\"user1\"")
+                .contains("\"name\":\"유저1\"")
                 // 비밀 정보는 들어 있으면 안 된다
                 .doesNotContain("password")
                 .doesNotContain("apiKey");
@@ -148,7 +149,7 @@ public class AuthTokenServiceTest {
     }
 
     @Test
-    @DisplayName("authTokenService.payload(accessToken): 회원 id, username을 꺼내고, 가짜면 null")
+    @DisplayName("authTokenService.payload(accessToken): 회원 id, username, name을 꺼내고, 가짜면 null")
     void t7() {
         Member memberUser1 = memberService.findByUsername("user1").get();
         String accessToken = authTokenService.genAccessToken(memberUser1);
@@ -159,11 +160,23 @@ public class AuthTokenServiceTest {
                 .containsAllEntriesOf(
                         Map.of(
                                 "id", memberUser1.getId(),
-                                "username", memberUser1.getUsername()
+                                "username", memberUser1.getUsername(),
+                                "name", memberUser1.getName()
                         )
                 );
 
         assertThat(authTokenService.payload(accessToken + "x")).isNull();
+    }
+
+    @Test
+    @DisplayName("authTokenService.payload: 서명은 맞아도 name이 빠진 옛날 모양 토큰은 null")
+    void t9() {
+        // name을 넣기 전(034까지) 방식으로 발급된 토큰: 우리 키로 서명했으니 진짜이긴 하다
+        String oldStyleToken = Ut.jwt.toString(secret, expireSeconds, Map.of("id", 3, "username", "user1"));
+
+        assertThat(Ut.jwt.isValid(secret, oldStyleToken)).isTrue();
+        // 하지만 필요한 항목(name)이 없으므로 쓸 수 없는 토큰으로 본다 -> Rq는 apiKey로 확인하러 간다
+        assertThat(authTokenService.payload(oldStyleToken)).isNull();
     }
 
     @Test

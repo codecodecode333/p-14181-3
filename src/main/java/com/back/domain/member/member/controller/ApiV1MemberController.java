@@ -144,7 +144,9 @@ public class ApiV1MemberController {
     @Transactional(readOnly = true)
     @Operation(summary = "내 정보")
     public RsData<MemberDto> me() {
-        // accessToken으로 만든 회원 객체에는 이름, 가입일 등이 없다 -> 내 정보는 DB에서 읽는다.
+        // 내 정보는 토큰이 아니라 DB에서 읽는다.
+        // - 토큰 속 이름은 발급 시점의 값이라, 그 뒤에 이름을 바꿨다면 최대 20분 동안 옛 이름이다.
+        // - 내 정보처럼 "지금 값"이 보장되어야 하는 화면은 토큰에 기대면 안 된다. (가입일 등 토큰에 없는 값도 있다)
         Member actor = memberService.findById(rq.getActor().getId()).get();
 
         return new RsData<>(

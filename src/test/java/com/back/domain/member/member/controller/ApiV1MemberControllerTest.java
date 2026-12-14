@@ -2,11 +2,13 @@ package com.back.domain.member.member.controller;
 
 import com.back.domain.member.member.entity.Member;
 import com.back.domain.member.member.service.MemberService;
+import com.back.standard.util.Ut;
 import jakarta.servlet.http.Cookie;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
@@ -14,6 +16,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -29,6 +33,8 @@ public class ApiV1MemberControllerTest {
     private MockMvc mvc;
     @Autowired
     private MemberService memberService;
+    @Value("${custom.jwt.secretKey}")
+    private String jwtSecretKey;
 
 
     @Test
@@ -435,6 +441,32 @@ public class ApiV1MemberControllerTest {
                 .andExpect(handler().methodName("me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(actor.getId()));
+    }
+
+    @Test
+    @DisplayName("내 정보, with old-style accessToken (no name claim) falls back to apiKey")
+    void t18() throws Exception {
+        Member tokenOwner = memberService.findByUsername("user1").get();
+        Member apiKeyOwner = memberService.findByUsername("user2").get();
+        // name을 넣기 전 방식으로 발급된 토큰 (서명은 진짜)
+        String oldStyleToken = Ut.jwt.toString(
+                jwtSecretKey,
+                60,
+                Map.of("id", tokenOwner.getId(), "username", tokenOwner.getUsername())
+        );
+
+        ResultActions resultActions = mvc
+                .perform(
+                        get("/api/v1/members/me")
+                                .header("Authorization", "Bearer %s %s".formatted(apiKeyOwner.getApiKey(), oldStyleToken))
+                )
+                .andDo(print());
+
+        // 500 에러가 아니라, 토큰을 못 쓰는 것으로 보고 apiKey(user2)로 인증한다
+        resultActions
+                .andExpect(handler().methodName("me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(apiKeyOwner.getId()));
     }
 
     @Test

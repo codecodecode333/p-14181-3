@@ -22,9 +22,10 @@ public class Member extends BaseEntity {
     // accessToken 안의 정보만으로 회원 객체를 만든다. (DB 조회 없음)
     // 주의: JPA가 관리하는 객체가 아니므로, 이 객체의 값을 바꿔도 DB에는 저장되지 않는다.
     //       또 토큰에 없는 값(password, apiKey, 가입일 등)은 비어 있다.
-    public Member(int id, String username) {
+    public Member(int id, String username, String name) {
         setId(id);
         this.username = username;
+        this.name = name;
     }
 
     public Member(String username, String password, String name) {

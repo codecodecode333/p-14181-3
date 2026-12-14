@@ -1,7 +1,6 @@
 package com.back.domain.post.postComment.controller;
 
 import com.back.domain.member.member.entity.Member;
-import com.back.domain.member.member.service.MemberService;
 import com.back.domain.post.post.entity.Post;
 import com.back.domain.post.post.service.PostService;
 import com.back.domain.post.postComment.dto.PostCommentDto;
@@ -27,7 +26,6 @@ import java.util.List;
 @SecurityRequirement(name = "bearerAuth") // Swagger의 Authorize 버튼에 넣은 값을 이 컨트롤러 요청에 붙인다
 public class ApiV1PostCommentController {
     private final PostService postService;
-    private final MemberService memberService;
     private final Rq rq;
 
     @GetMapping
@@ -132,8 +130,8 @@ public class ApiV1PostCommentController {
             @Valid @RequestBody PostCommentWriteReqBody reqBody
     ) {
         // 인증: 누구냐? (작성은 인가 없음: 쓴 사람이 곧 주인)
-        // 임시: 글 작성과 같은 이유로, 응답의 작성자 이름을 채우려고 DB에서 회원을 다시 읽는다.
-        Member actor = memberService.findById(rq.getActor().getId()).get();
+        // accessToken에 이름이 들어 있으므로 DB를 다시 읽지 않는다.
+        Member actor = rq.getActor();
         Post post = postService.findById(postId).get();
 
         PostComment postComment = postService.writeComment(actor, post, reqBody.content);
