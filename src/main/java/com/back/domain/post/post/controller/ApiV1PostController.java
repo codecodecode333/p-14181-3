@@ -1,6 +1,7 @@
 package com.back.domain.post.post.controller;
 
 import com.back.domain.member.member.entity.Member;
+import com.back.domain.member.member.service.MemberService;
 import com.back.domain.post.post.dto.PostDto;
 import com.back.domain.post.post.entity.Post;
 import com.back.domain.post.post.service.PostService;
@@ -27,6 +28,7 @@ import java.util.List;
 @SecurityRequirement(name = "bearerAuth") // Swagger의 Authorize 버튼에 넣은 값을 이 컨트롤러 요청에 붙인다
 public class ApiV1PostController {
     private final PostService postService;
+    private final MemberService memberService;
     private final Rq rq; // 앱 전체에 1개(싱글톤). 요청별 정보는 Rq 안의 req(대역)가 찾아 준다
 
     @GetMapping
@@ -93,7 +95,9 @@ public class ApiV1PostController {
             @RequestBody @Valid PostWriteReqBody reqBody
     ) {
         // 인증: 누구냐? (작성은 인가 없음: 쓴 사람이 곧 주인)
-        Member actor = rq.getActor();
+        // 임시: accessToken으로 만든 회원 객체에는 이름이 없어서, 응답의 작성자 이름(authorName)이 비게 된다.
+        //       그래서 작성할 때만 DB에서 회원을 다시 읽는다. (토큰에 이름을 넣으면 없앨 예정)
+        Member actor = memberService.findById(rq.getActor().getId()).get();
 
         Post post = postService.write(actor, reqBody.title, reqBody.content);
 

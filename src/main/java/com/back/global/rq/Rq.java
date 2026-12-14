@@ -72,8 +72,11 @@ public class Rq {
 
             if (payload != null) {
                 int id = (int) payload.get("id");
-                // 임시: 아직은 id로 DB에서 회원을 다시 읽는다. (다음 강의에서 DB 없이 회원 객체를 만들 예정)
-                member = memberService.findById(id).orElse(null);
+                String username = (String) payload.get("username");
+
+                // DB 조회 없이 토큰 내용만으로 회원 객체를 만든다. (서명이 맞으니 내용을 믿어도 된다)
+                // -> 인증을 위한 SELECT가 사라진다. 대신 이 객체에는 토큰에 담긴 id, username만 있다.
+                member = new Member(id, username);
             }
         }
 

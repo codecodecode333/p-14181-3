@@ -144,7 +144,8 @@ public class ApiV1MemberController {
     @Transactional(readOnly = true)
     @Operation(summary = "내 정보")
     public RsData<MemberDto> me() {
-        Member actor = rq.getActor();
+        // accessToken으로 만든 회원 객체에는 이름, 가입일 등이 없다 -> 내 정보는 DB에서 읽는다.
+        Member actor = memberService.findById(rq.getActor().getId()).get();
 
         return new RsData<>(
                 "200-1",

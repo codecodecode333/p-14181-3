@@ -369,7 +369,10 @@ public class ApiV1MemberControllerTest {
         resultActions
                 .andExpect(handler().methodName("me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(tokenOwner.getId()));
+                .andExpect(jsonPath("$.data.id").value(tokenOwner.getId()))
+                // accessToken으로 인증해도 내 정보는 빠짐없이 나와야 한다
+                .andExpect(jsonPath("$.data.name").value(tokenOwner.getName()))
+                .andExpect(jsonPath("$.data.createDate").isNotEmpty());
     }
 
     @Test
