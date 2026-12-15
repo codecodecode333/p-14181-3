@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -31,11 +32,30 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http) {
         http
                 .authorizeHttpRequests(
+                        // 위에서부터 차례로 보고, 처음 맞는 규칙 하나만 적용한다. (그래서 좁은 규칙을 먼저 쓴다)
                         auth -> auth
-                                // 관리자 API는 관리자 역할(ROLE_ADMIN)이 있어야 한다.
-                                // -> 관리자 컨트롤러마다 있던 "관리자인가?" 검사를 여기 한 줄로 대신한다.
+                                // 1) 로그인 없이 볼 수 있는 조회 API (글·댓글의 다건·단건조회)
+                                //    {id:\d+}: 숫자만. /api/v1/posts/abc 같은 주소는 여기에 안 맞아서 아래 규칙(로그인 필요)으로 간다
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/api/*/posts",
+                                        "/api/*/posts/{id:\\d+}",
+                                        "/api/*/posts/{postId:\\d+}/comments",
+                                        "/api/*/posts/{postId:\\d+}/comments/{id:\\d+}"
+                                ).permitAll()
+                                // 2) 로그인 전에 쓰는 API: 회원가입, 로그인, 로그아웃
+                                //    (CustomAuthenticationFilter의 PUBLIC_APIS와 같은 목록. 필터는 "인증을 시도하지 않을 곳",
+                                //     여기는 "인증 없이 허용할 곳"이라 역할이 다르지만, 한쪽을 바꾸면 다른 쪽도 같이 바꿔야 한다)
+                                .requestMatchers(HttpMethod.POST, "/api/*/members").permitAll()
+                                .requestMatchers(HttpMethod.POST, "/api/*/members/login").permitAll()
+                                .requestMatchers(HttpMethod.DELETE, "/api/*/members/logout").permitAll()
+                                // 3) 관리자 API는 관리자 역할(ROLE_ADMIN)이 있어야 한다.
+                                //    -> 관리자 컨트롤러마다 있던 "관리자인가?" 검사를 이 한 줄이 대신한다.
                                 .requestMatchers("/api/*/adm/**").hasRole("ADMIN")
-                                // 나머지는 아직 전부 허용 (로그인이 필요한 API는 아직 컨트롤러의 rq.getActor()가 막는다)
+                                // 4) 나머지 API는 로그인(인증)해야 한다. -> 로그인 안 한 요청은 컨트롤러 전에 401 (입구컷)
+                                //    글 작성·수정·삭제, 댓글 작성·수정·삭제, 내 정보 등
+                                .requestMatchers("/api/*/**").authenticated()
+                                // 5) API가 아닌 것(H2 콘솔, Swagger 화면, 홈 등)은 허용
                                 .anyRequest().permitAll()
                 )
                 .headers(

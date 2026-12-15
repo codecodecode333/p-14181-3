@@ -175,9 +175,13 @@ public class ApiV1PostControllerTest {
     @Test
     @DisplayName("글 작성, without title")
     void t7() throws Exception {
+        // 로그인한 사람이 잘못된 내용을 보낸 경우 (로그인 안 했으면 입력값을 보기 전에 시큐리티가 401로 막는다)
+        String actorApiKey = memberService.findByUsername("user1").get().getApiKey();
+
         ResultActions resultActions = mvc
                 .perform(
                         post("/api/v1/posts")
+                                .header("Authorization", "Bearer " + actorApiKey)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                         {
@@ -202,9 +206,13 @@ public class ApiV1PostControllerTest {
     @Test
     @DisplayName("글 작성, without content")
     void t8() throws Exception {
+        // 로그인한 사람이 잘못된 내용을 보낸 경우 (로그인 안 했으면 입력값을 보기 전에 시큐리티가 401로 막는다)
+        String actorApiKey = memberService.findByUsername("user1").get().getApiKey();
+
         ResultActions resultActions = mvc
                 .perform(
                         post("/api/v1/posts")
+                                .header("Authorization", "Bearer " + actorApiKey)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
                                         {
@@ -229,6 +237,8 @@ public class ApiV1PostControllerTest {
     @Test
     @DisplayName("글 작성, with wrong json syntax")
     void t9() throws Exception {
+        // 로그인한 사람이 잘못된 내용을 보낸 경우 (로그인 안 했으면 입력값을 보기 전에 시큐리티가 401로 막는다)
+        String actorApiKey = memberService.findByUsername("user1").get().getApiKey();
 
         String wrongJsonBody = """
                 {
@@ -239,6 +249,7 @@ public class ApiV1PostControllerTest {
         ResultActions resultActions = mvc
                 .perform(
                         post("/api/v1/posts")
+                                .header("Authorization", "Bearer " + actorApiKey)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(wrongJsonBody)
                 )
@@ -294,8 +305,8 @@ public class ApiV1PostControllerTest {
                 .andDo(print());
 
         resultActions
-                .andExpect(handler().handlerType(ApiV1PostController.class))
-                .andExpect(handler().methodName("write"))
+                // 로그인이 필요한 API: 시큐리티(authenticated())가 컨트롤러 전에 막는다
+                .andExpect(result -> assertThat(result.getHandler()).isNull())
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.resultCode").value("401-1"))
                 .andExpect(jsonPath("$.msg").value("로그인 후 이용해주세요."));

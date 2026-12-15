@@ -31,7 +31,7 @@ import java.util.Set;
 //   (@Component라서 스프링 부트가 서블릿 필터로도 한 번 더 등록하지만, 이미 실행됐으면 건너뛴다)
 // - 입구컷: 인증 정보를 보냈는데 틀렸다면 컨트롤러에 들어가기 전에 401로 돌려보낸다.
 // - 인증 정보를 아예 안 보냈다면 통과시킨다. 로그인 없이 쓰는 API(글 목록 등)도 있기 때문.
-//   로그인이 꼭 필요한 API는 지금처럼 컨트롤러의 rq.getActor()가 401-1로 막는다.
+//   로그인이 꼭 필요한 API는 시큐리티가 SecurityConfig의 규칙(authenticated)으로 401-1을 응답한다.
 // - 인증에 성공하면 그 사실을 시큐리티에게 알린다. (시큐리티 컨텍스트에 인증 정보를 넣는다)
 @Component
 @RequiredArgsConstructor
@@ -72,7 +72,7 @@ public class CustomAuthenticationFilter extends OncePerRequestFilter {
         // 2) 인증 없이 쓰는 API
         if (PUBLIC_APIS.contains(request.getMethod() + " " + request.getRequestURI())) return;
 
-        // 3) 인증 정보를 하나도 안 보냈으면 통과 (막을지는 컨트롤러가 정한다)
+        // 3) 인증 정보를 하나도 안 보냈으면 통과 (막을지는 SecurityConfig의 규칙이 정한다)
         boolean isCredentialsEmpty = rq.getHeader("Authorization", "").isBlank()
                 && rq.getCookieValue("apiKey", "").isBlank()
                 && rq.getCookieValue("accessToken", "").isBlank();
