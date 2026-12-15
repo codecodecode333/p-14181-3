@@ -181,4 +181,19 @@ public class CustomAuthenticationFilterTest {
 
         assertThat(authenticationSeenByNextFilter(request)).isNull();
     }
+
+    @Test
+    @DisplayName("관리자로 인증되면 ROLE_ADMIN 권한이 들어간다")
+    void t8() throws Exception {
+        Member actor = memberService.findByUsername("admin").get();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/adm/members");
+        request.addHeader("Authorization", "Bearer " + actor.getApiKey());
+
+        Authentication authentication = authenticationSeenByNextFilter(request);
+
+        // 시큐리티는 이 권한을 보고 /api/*/adm/** 요청을 허락한다 (hasRole("ADMIN") = "ROLE_ADMIN" 권한)
+        assertThat(authentication.getAuthorities())
+                .extracting(Object::toString)
+                .containsExactly("ROLE_ADMIN");
+    }
 }

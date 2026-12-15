@@ -12,6 +12,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -20,6 +22,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -88,11 +91,17 @@ public class CustomAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private void authenticateToSecurity(Member actor) {
+        // 권한(역할): 시큐리티가 인가(이 요청을 해도 되나?)를 판단할 때 쓴다.
+        // 역할 이름은 "ROLE_" + 이름 형식 -> SecurityConfig에서 hasRole("ADMIN")으로 검사한다.
+        Collection<? extends GrantedAuthority> authorities = actor.isAdmin()
+                ? List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                : List.of();
+
         UserDetails user = new SecurityUser(
                 actor.getId(),
                 actor.getUsername(),
                 actor.getName(),
-                List.of() // 권한: 아직 없음
+                authorities
         );
 
         // 인증 정보: (누구인지, 비밀번호, 권한). 이 생성자(3개짜리)로 만들면 "인증 완료" 상태가 된다.

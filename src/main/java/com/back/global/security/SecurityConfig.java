@@ -1,30 +1,41 @@
 package com.back.global.security;
 
+import com.back.global.rsData.RsData;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
 
 // 스프링 시큐리티 설정
 // 시큐리티는 의존성만 넣으면 "모든 요청은 로그인해야 한다"로 동작한다. (우리 apiKey·accessToken 방식은 모른다)
 // -> GET은 401(Basic 로그인 요구), POST/PUT/DELETE는 403(CSRF 토큰 없음)으로 막혀서 테스트 57개가 실패했다.
-// 그래서 시큐리티의 판단은 일단 "모두 허용"으로 두고, 인증은 우리 필터(CustomAuthenticationFilter)와 Rq가 한다.
-// 시큐리티에게 "이 요청은 인증됐다"고 알려 주는 것은 다음 단계들에서 한다.
+// 역할 나누기
+// - 인증(누구인가?): 우리 필터(CustomAuthenticationFilter)가 apiKey·accessToken으로 확인하고 시큐리티에게 알려 준다.
+// - 인가(이 요청을 해도 되나?): 시큐리티가 아래 규칙으로 판단한다.
 @Configuration
 @RequiredArgsConstructor
 public class SecurityConfig {
     private final CustomAuthenticationFilter customAuthenticationFilter;
+    private final ObjectMapper objectMapper;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) {
         http
                 .authorizeHttpRequests(
                         auth -> auth
-                                // 지금은 전부 허용 (막는 일은 아직 컨트롤러의 rq.getActor()가 한다)
+                                // 관리자 API는 관리자 역할(ROLE_ADMIN)이 있어야 한다.
+                                // -> 관리자 컨트롤러마다 있던 "관리자인가?" 검사를 여기 한 줄로 대신한다.
+                                .requestMatchers("/api/*/adm/**").hasRole("ADMIN")
+                                // 나머지는 아직 전부 허용 (로그인이 필요한 API는 아직 컨트롤러의 rq.getActor()가 막는다)
                                 .anyRequest().permitAll()
                 )
                 .headers(
@@ -41,8 +52,30 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 // 우리 인증 필터를 시큐리티의 아이디·비밀번호 로그인 필터(UsernamePasswordAuthenticationFilter) 앞에 끼운다.
                 // -> 시큐리티가 "인증됐나?"를 따지기 전에 우리 필터가 먼저 요청을 본다.
-                .addFilterBefore(customAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(customAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                // 시큐리티가 막았을 때의 응답. 기본 응답 대신 우리 실패 응답 모양({ resultCode, msg, data })으로 쓴다.
+                .exceptionHandling(
+                        exceptionHandling -> exceptionHandling
+                                // 인증 안 된 사람(익명)이 막힌 곳에 옴 -> 401 (누구인지 모름)
+                                .authenticationEntryPoint(
+                                        (request, response, authException) ->
+                                                writeErrorResponse(response, new RsData<>("401-1", "로그인 후 이용해주세요."))
+                                )
+                                // 인증은 됐지만 권한이 없음 (예: 일반 회원이 관리자 API) -> 403
+                                .accessDeniedHandler(
+                                        (request, response, accessDeniedException) ->
+                                                writeErrorResponse(response, new RsData<>("403-1", "권한이 없습니다."))
+                                )
+                );
 
         return http.build();
+    }
+
+    // 컨트롤러의 실패 응답(GlobalExceptionHandler)과 같은 모양으로 쓴다. (CustomAuthenticationFilter와 같은 방식)
+    private void writeErrorResponse(HttpServletResponse response, RsData<Void> rsData) throws IOException {
+        response.setStatus(rsData.statusCode());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding("UTF-8");
+        objectMapper.writeValue(response.getWriter(), rsData);
     }
 }
