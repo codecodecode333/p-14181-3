@@ -1,7 +1,6 @@
 package com.back.global.rq;
 
 import com.back.domain.member.member.entity.Member;
-import com.back.domain.member.member.service.MemberService;
 import com.back.global.exception.ServiceException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,7 +9,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
-import java.util.Map;
 import java.util.Optional;
 
 // Rq(Request): "지금 들어온 요청"에 관한 일을 대신 처리해 주는 도우미.
@@ -21,102 +19,35 @@ import java.util.Optional;
 // - req는 진짜 요청서가 아니라 "지금 이 스레드가 처리 중인 요청서"를 찾아 주는 대역(프록시)이다.
 // 주의: 여기에 private Member actor; 같은 필드를 두고 값을 저장하면, 모든 요청이 같은 칸을 같이 써서
 //       A의 요청이 B로 인증되는 사고가 난다.
-//       요청마다 기억할 값은 요청 속성(req.setAttribute)에 둔다. 요청 속성은 그 요청 하나에만 딸려 있다. (getActor 참고)
+//       요청마다 기억할 값은 요청 속성(req.setAttribute)에 둔다. 요청 속성은 그 요청 하나에만 딸려 있다. (setActor 참고)
 @Component
 @RequiredArgsConstructor
 public class Rq {
     // 이번 요청의 인증 결과(회원)를 기억해 두는 요청 속성 이름
     private static final String ACTOR_ATTRIBUTE_NAME = "rq.actor";
 
-    private final MemberService memberService;
     private final HttpServletRequest req; // 대역: 부를 때마다 "지금 요청"의 요청서(주소, 헤더, 바디)로 연결된다
     private final HttpServletResponse resp; // 대역: 부를 때마다 "지금 요청"의 응답서로 연결된다 (req와 같은 원리)
 
-    // "이 요청을 보낸 회원은 누구인가?" = 인증
+    // "이 요청을 보낸 회원은 누구인가?"
+    // 인증은 CustomAuthenticationFilter가 컨트롤러 전에 이미 했다. 여기서는 그 결과를 꺼내기만 한다.
     // (인가 = "이 글을 수정해도 되나?"는 대상마다 다르므로 각 엔티티가 판단한다. 예: post.checkActorCanModify)
-    // 인증 정보를 찾는 곳: Authorization 헤더(Postman, 앱) -> 쿠키(브라우저)
-    //   헤더 모양: "Bearer {apiKey}" 또는 "Bearer {apiKey} {accessToken}"
-    // 회원을 확인하는 순서: accessToken(서명만 확인) -> 없거나 가짜·만료면 apiKey(DB 조회)
-    //   apiKey는 필수, accessToken은 선택
-    //   보낸 accessToken이 가짜·만료였다면 새 accessToken을 발급해 응답(쿠키, Authorization 헤더)에 싣는다.
-    // 인증 실패는 모두 401(= 누구인지 증명이 없거나 틀림). 끝번호로 이유를 구분한다.
-    //   401-1 인증 정보 없음 / 401-2 Bearer 형식 아님 / 401-3 틀린 apiKey
-    // getActor는 "인증 순서"만 이야기한다. 헤더·쿠키를 안전하게 꺼내는 방법은 아래 도우미 메서드가 맡는다.
-    //
-    // 한 요청 안에서 여러 번 불려도 인증은 한 번만 한다. (보통 필터에서 한 번, 컨트롤러에서 한 번 불린다)
-    // -> 두 번째부터는 기억해 둔 회원을 돌려준다. DB 조회, 토큰 재발급(Set-Cookie)이 두 번 일어나지 않는다.
+    // 로그인이 필요한 API는 SecurityConfig가 지키므로, 그런 API의 컨트롤러에서 부르면 항상 회원이 있다.
+    // 그래도 없다면(예: 로그인 없이 허용한 API에서 실수로 부름) null을 돌려주지 않고 401로 분명하게 실패시킨다.
     public Member getActor() {
         if (req.getAttribute(ACTOR_ATTRIBUTE_NAME) instanceof Member actor) return actor;
 
-        String apiKey;
-        String accessToken;
+        throw new ServiceException("401-1", "로그인 후 이용해주세요.");
+    }
 
-        // 1) Authorization 헤더 먼저: 보내는 쪽이 "일부러" 넣은 것이므로 우선한다.
-        String authorization = getHeader("Authorization", ""); // 없으면 "" (null이 오지 않는다)
-
-        if (!authorization.isBlank()) {
-            // 헤더가 있는데 모양이 틀리면 쿠키로 넘어가지 않고 바로 실패시킨다.
-            // (조용히 쿠키로 넘어가면 잘못 보낸 걸 알아챌 수 없다)
-            if (!authorization.startsWith("Bearer "))
-                throw new ServiceException("401-2", "Authorization 헤더가 Bearer 형식이 아닙니다.");
-
-            // 띄어쓰기로 최대 3조각: [0] Bearer, [1] apiKey, [2] accessToken(없을 수도 있음)
-            String[] authorizationBits = authorization.split(" ", 3);
-            apiKey = authorizationBits[1];
-            accessToken = authorizationBits.length == 3 ? authorizationBits[2] : "";
-        } else {
-            // 2) 헤더가 없으면 쿠키: 브라우저가 "자동으로" 붙인 것
-            apiKey = getCookieValue("apiKey", "");
-            accessToken = getCookieValue("accessToken", "");
-        }
-
-        // 3) apiKey는 필수: 없으면 로그인 안 한 사람
-        if (apiKey.isBlank())
-            throw new ServiceException("401-1", "로그인 후 이용해주세요.");
-
-        // 4) accessToken이 있고 진짜(서명 일치, 만료 전)면 그 안의 id로 회원을 찾는다.
-        Member member = null;
-        boolean isAccessTokenExists = !accessToken.isBlank();
-        boolean isAccessTokenValid = false;
-
-        if (isAccessTokenExists) {
-            Map<String, Object> payload = memberService.payload(accessToken);
-
-            if (payload != null) {
-                int id = (int) payload.get("id");
-                String username = (String) payload.get("username");
-                String name = (String) payload.get("name");
-
-                // DB 조회 없이 토큰 내용만으로 회원 객체를 만든다. (서명이 맞으니 내용을 믿어도 된다)
-                // -> 인증을 위한 SELECT가 사라진다. 대신 이 객체에는 토큰에 담긴 id, username, name만 있다.
-                member = new Member(id, username, name);
-                isAccessTokenValid = true;
-            }
-        }
-
-        // 5) accessToken이 없거나 가짜·만료면 apiKey로 확인 (DB 조회)
-        if (member == null)
-            member = memberService.findByApiKey(apiKey)
-                    .orElseThrow(() -> new ServiceException("401-3", "API 키가 유효하지 않습니다."));
-
-        // 6) accessToken을 보냈는데 쓸 수 없었다면(만료·가짜), apiKey로 확인한 회원에게 새 accessToken을 발급한다.
-        //    = apiKey가 리프레시 토큰 역할. 다음 요청부터는 새 accessToken으로 다시 DB 없이 인증된다.
-        if (isAccessTokenExists && !isAccessTokenValid) {
-            String newAccessToken = memberService.genAccessToken(member);
-
-            setCookie("accessToken", newAccessToken);   // 브라우저: 쿠키가 자동으로 바뀐다
-            setHeader("Authorization", newAccessToken); // 앱, Postman: 응답 헤더에서 꺼내 다음 요청에 쓴다
-        }
-
-        // 7) 이번 요청 동안 기억해 둔다. (실패하면 예외가 나서 여기까지 오지 않으므로, 성공한 결과만 기억된다)
-        req.setAttribute(ACTOR_ATTRIBUTE_NAME, member);
-
-        return member;
+    // 인증 필터가 인증에 성공하면 회원을 여기에 맡겨 둔다. (요청 속성: 이 요청 하나에만 딸린 칸)
+    public void setActor(Member actor) {
+        req.setAttribute(ACTOR_ATTRIBUTE_NAME, actor);
     }
 
     // 헤더 값 꺼내기. 없거나 빈 값이면 defaultValue.
     // Optional = "있을 수도, 없을 수도 있는 값"을 담는 상자 (009 로그인의 findByUsername().filter().orElseThrow()와 같은 모양)
-    // public: 인증 필터도 "인증 정보를 보냈는가?"를 확인할 때 쓴다.
+    // public: 인증 필터가 apiKey, accessToken을 꺼낼 때 쓴다.
     public String getHeader(String name, String defaultValue) {
         return Optional
                 .ofNullable(req.getHeader(name))          // null이면 빈 상자
@@ -125,7 +56,8 @@ public class Rq {
     }
 
     // 응답 헤더에 값을 싣는다. (쿠키를 쓰지 않는 클라이언트에게 값을 돌려줄 때)
-    private void setHeader(String name, String value) {
+    // public: 인증 필터가 새로 발급한 accessToken을 돌려줄 때 쓴다.
+    public void setHeader(String name, String value) {
         resp.setHeader(name, value);
     }
 

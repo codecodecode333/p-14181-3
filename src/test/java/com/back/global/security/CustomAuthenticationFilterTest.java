@@ -2,6 +2,8 @@ package com.back.global.security;
 
 import com.back.domain.member.member.entity.Member;
 import com.back.domain.member.member.service.MemberService;
+import com.back.global.rq.Rq;
+import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,25 +42,28 @@ public class CustomAuthenticationFilterTest {
     private MemberService memberService;
     @Autowired
     private CustomAuthenticationFilter customAuthenticationFilter;
+    @Autowired
+    private Rq rq;
 
-    // 필터만 따로 통과시켜 보고, 다음 필터(결국 시큐리티)가 보게 될 인증 정보를 돌려준다.
+    // 필터만 따로 통과시킨다. nextFilter = 필터 다음에 실행될 일(실제로는 시큐리티의 나머지 필터, 컨트롤러)
     // (MockMvc로는 요청이 끝난 뒤 시큐리티 컨텍스트가 비워져서 확인할 수 없다)
-    private Authentication authenticationSeenByNextFilter(MockHttpServletRequest request) throws Exception {
+    private void passFilter(MockHttpServletRequest request, FilterChain nextFilter) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         // Rq는 "지금 요청"을 RequestContextHolder에서 찾으므로, 필터만 부를 때는 직접 연결해 준다
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request, response));
-        Authentication[] seen = new Authentication[1];
 
         try {
-            customAuthenticationFilter.doFilter(
-                    request,
-                    response,
-                    (req, res) -> seen[0] = SecurityContextHolder.getContext().getAuthentication()
-            );
+            customAuthenticationFilter.doFilter(request, response, nextFilter);
         } finally {
             RequestContextHolder.resetRequestAttributes();
             SecurityContextHolder.clearContext();
         }
+    }
+
+    // 필터 다음(결국 시큐리티)이 보게 될 인증 정보
+    private Authentication authenticationSeenByNextFilter(MockHttpServletRequest request) throws Exception {
+        Authentication[] seen = new Authentication[1];
+        passFilter(request, (req, res) -> seen[0] = SecurityContextHolder.getContext().getAuthentication());
 
         return seen[0];
     }
@@ -130,7 +135,7 @@ public class CustomAuthenticationFilterTest {
     }
 
     @Test
-    @DisplayName("필터와 컨트롤러가 둘 다 rq.getActor()를 불러도 인증과 accessToken 재발급은 한 번")
+    @DisplayName("accessToken 재발급은 한 요청에 한 번 (Set-Cookie accessToken 1개)")
     void t5() throws Exception {
         Member actor = memberService.findByUsername("user1").get();
 
@@ -145,8 +150,8 @@ public class CustomAuthenticationFilterTest {
                 .andExpect(jsonPath("$.id").value(actor.getId()))
                 .andReturn();
 
-        // 인증 결과를 요청에 기억해 두므로, 컨트롤러에서 다시 불러도 새로 발급하지 않는다
-        // (기억하지 않으면 필터에서 한 번, 컨트롤러에서 한 번 -> Set-Cookie accessToken이 2개 실린다)
+        // 인증은 필터 한곳에서만 하고, 컨트롤러의 rq.getActor()는 결과를 꺼내기만 한다
+        // (강사 코드처럼 필터와 Rq가 각각 인증하면 -> Set-Cookie accessToken이 2개 실린다)
         long accessTokenCookieCount = result.getResponse().getHeaders("Set-Cookie").stream()
                 .filter(header -> header.startsWith("accessToken="))
                 .count();
@@ -195,5 +200,19 @@ public class CustomAuthenticationFilterTest {
         assertThat(authentication.getAuthorities())
                 .extracting(Object::toString)
                 .containsExactly("ROLE_ADMIN");
+    }
+
+    @Test
+    @DisplayName("필터가 인증한 회원을 다음 단계(컨트롤러)에서 rq.getActor()로 꺼낸다")
+    void t9() throws Exception {
+        Member actor = memberService.findByUsername("user1").get();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/members/me");
+        request.addHeader("Authorization", "Bearer " + actor.getApiKey());
+
+        Member[] seen = new Member[1];
+        passFilter(request, (req, res) -> seen[0] = rq.getActor());
+
+        assertThat(seen[0].getId()).isEqualTo(actor.getId());
+        assertThat(seen[0].getUsername()).isEqualTo("user1");
     }
 }

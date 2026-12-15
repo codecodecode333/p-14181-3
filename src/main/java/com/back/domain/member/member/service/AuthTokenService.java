@@ -45,7 +45,7 @@ public class AuthTokenService {
         if (parsedPayload == null) return null;
 
         // 서명은 맞지만 필요한 항목이 빠진 토큰(예: name을 넣기 전에 발급된 토큰)도 쓸 수 없는 토큰으로 본다.
-        // -> null을 돌려주면 Rq가 apiKey로 확인하러 간다. (그냥 꺼내면 null 때문에 500 에러가 난다)
+        // -> null을 돌려주면 인증 필터가 apiKey로 확인하러 간다. (그냥 꺼내면 null 때문에 500 에러가 난다)
         if (!(parsedPayload.get("id") instanceof Integer id)) return null;
         if (!(parsedPayload.get("username") instanceof String username)) return null;
         if (!(parsedPayload.get("name") instanceof String name)) return null;
