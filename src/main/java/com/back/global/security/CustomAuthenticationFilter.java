@@ -1,5 +1,6 @@
 package com.back.global.security;
 
+import com.back.domain.member.member.entity.Member;
 import com.back.global.exception.ServiceException;
 import com.back.global.rq.Rq;
 import com.back.global.rsData.RsData;
@@ -9,11 +10,17 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Set;
 
 // 우리 방식(apiKey, accessToken)으로 인증하는 필터. 시큐리티 필터 묶음 안에 끼워 넣는다. (SecurityConfig)
@@ -22,6 +29,7 @@ import java.util.Set;
 // - 입구컷: 인증 정보를 보냈는데 틀렸다면 컨트롤러에 들어가기 전에 401로 돌려보낸다.
 // - 인증 정보를 아예 안 보냈다면 통과시킨다. 로그인 없이 쓰는 API(글 목록 등)도 있기 때문.
 //   로그인이 꼭 필요한 API는 지금처럼 컨트롤러의 rq.getActor()가 401-1로 막는다.
+// - 인증에 성공하면 그 사실을 시큐리티에게 알린다. (시큐리티 컨텍스트에 인증 정보를 넣는다)
 @Component
 @RequiredArgsConstructor
 public class CustomAuthenticationFilter extends OncePerRequestFilter {
@@ -71,7 +79,34 @@ public class CustomAuthenticationFilter extends OncePerRequestFilter {
         // 4) 무언가 보냈다면 여기서 확인한다. 틀리면 ServiceException(401-1, 401-2, 401-3)
         //    인증 순서(accessToken -> apiKey, 재발급)는 Rq.getActor 한곳에만 둔다. (필터에 똑같이 베끼지 않는다)
         //    결과는 요청에 기억되므로, 컨트롤러에서 rq.getActor()를 다시 불러도 인증을 또 하지 않는다.
-        rq.getActor();
+        Member actor = rq.getActor();
+
+        // 5) 시큐리티에게 "이 요청은 이 사용자로 인증됐다"고 알린다.
+        //    시큐리티는 우리 apiKey·accessToken 방식을 모른다. 대신 시큐리티 컨텍스트에 인증 정보가 들어 있으면
+        //    인증된 요청으로 본다. 이 필터가 시큐리티의 로그인 필터들보다 앞에 있는 이유: 그 필터들이 보기 전에 알려 두려고
+        authenticateToSecurity(actor);
+    }
+
+    private void authenticateToSecurity(Member actor) {
+        UserDetails user = new SecurityUser(
+                actor.getId(),
+                actor.getUsername(),
+                actor.getName(),
+                List.of() // 권한: 아직 없음
+        );
+
+        // 인증 정보: (누구인지, 비밀번호, 권한). 이 생성자(3개짜리)로 만들면 "인증 완료" 상태가 된다.
+        Authentication authentication = new UsernamePasswordAuthenticationToken(
+                user,
+                user.getPassword(),
+                user.getAuthorities()
+        );
+
+        // 이 시점부터 시큐리티는 이 요청을 "인증된 사용자의 요청"으로 본다.
+        // (빈 컨텍스트를 새로 만들어 넣는다: 시큐리티 문서가 권하는 방식. 요청이 끝나면 시큐리티가 비운다)
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(authentication);
+        SecurityContextHolder.setContext(context);
     }
 
     // 컨트롤러의 실패 응답(GlobalExceptionHandler)과 같은 모양으로 쓴다: 상태 코드 + { resultCode, msg, data }

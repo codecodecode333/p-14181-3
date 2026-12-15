@@ -12,10 +12,16 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -32,6 +38,30 @@ public class CustomAuthenticationFilterTest {
     private MockMvc mvc;
     @Autowired
     private MemberService memberService;
+    @Autowired
+    private CustomAuthenticationFilter customAuthenticationFilter;
+
+    // 필터만 따로 통과시켜 보고, 다음 필터(결국 시큐리티)가 보게 될 인증 정보를 돌려준다.
+    // (MockMvc로는 요청이 끝난 뒤 시큐리티 컨텍스트가 비워져서 확인할 수 없다)
+    private Authentication authenticationSeenByNextFilter(MockHttpServletRequest request) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        // Rq는 "지금 요청"을 RequestContextHolder에서 찾으므로, 필터만 부를 때는 직접 연결해 준다
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request, response));
+        Authentication[] seen = new Authentication[1];
+
+        try {
+            customAuthenticationFilter.doFilter(
+                    request,
+                    response,
+                    (req, res) -> seen[0] = SecurityContextHolder.getContext().getAuthentication()
+            );
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+            SecurityContextHolder.clearContext();
+        }
+
+        return seen[0];
+    }
 
     @Test
     @DisplayName("요청마다 커스텀 인증 필터를 딱 한 번 지나간다")
@@ -122,5 +152,33 @@ public class CustomAuthenticationFilterTest {
                 .count();
 
         assertThat(accessTokenCookieCount).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("인증에 성공하면 시큐리티 컨텍스트에 SecurityUser(id, username, name)가 들어간다")
+    void t6() throws Exception {
+        Member actor = memberService.findByUsername("user1").get();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/posts");
+        request.addHeader("Authorization", "Bearer " + actor.getApiKey());
+
+        Authentication authentication = authenticationSeenByNextFilter(request);
+
+        assertThat(authentication).isNotNull();
+        assertThat(authentication.isAuthenticated()).isTrue();
+        assertThat(authentication.getPrincipal()).isInstanceOf(SecurityUser.class);
+
+        SecurityUser user = (SecurityUser) authentication.getPrincipal();
+        assertThat(user.getId()).isEqualTo(actor.getId());
+        assertThat(user.getUsername()).isEqualTo("user1");
+        assertThat(user.getName()).isEqualTo("유저1");
+        assertThat(user.getAuthorities()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("인증 정보를 보내지 않으면 시큐리티 컨텍스트는 비어 있다")
+    void t7() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/posts");
+
+        assertThat(authenticationSeenByNextFilter(request)).isNull();
     }
 }
